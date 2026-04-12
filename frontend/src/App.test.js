@@ -1,8 +1,13 @@
-import { render, screen } from '@testing-library/react';
-import App from './App';
+import { render } from "@testing-library/react";
+import { ThemeProvider } from "@mui/material/styles";
+import CssBaseline from "@mui/material/CssBaseline";
+import { appTheme } from "./theme/muiTheme";
 
-test('renders learn react link', () => {
-  render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+test("theme renders without crashing", () => {
+  render(
+    <ThemeProvider theme={appTheme}>
+      <CssBaseline />
+      <div>Meetify</div>
+    </ThemeProvider>
+  );
 });

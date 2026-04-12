@@ -71,6 +71,7 @@ export default function VideoMeetComponent() {
   useEffect(() => {
     console.log("HELLO");
     getPermissions();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   let getDislayMedia = () => {
@@ -137,6 +138,7 @@ export default function VideoMeetComponent() {
       getUserMedia();
       console.log("SET STATE HAS ", video, audio);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video, audio]);
   let getMedia = () => {
     setVideo(videoAvailable);
@@ -319,7 +321,9 @@ export default function VideoMeetComponent() {
   };
 
   let connectToSocketServer = () => {
-    socketRef.current = io.connect(server_url, { secure: false });
+    socketRef.current = io(server_url, {
+      transports: ["websocket", "polling"],
+    });
 
     socketRef.current.on("signal", gotMessageFromServer);
 
@@ -457,6 +461,7 @@ export default function VideoMeetComponent() {
     if (screen !== undefined) {
       getDislayMedia();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen]);
   let handleScreen = () => {
     setScreen(!screen);
@@ -470,17 +475,6 @@ export default function VideoMeetComponent() {
     window.location.href = "/";
   };
 
-  let openChat = () => {
-    setModal(true);
-    setNewMessages(0);
-  };
-  let closeChat = () => {
-    setModal(false);
-  };
-  let handleMessage = (e) => {
-    setMessage(e.target.value);
-  };
-
   const addMessage = (data, sender, socketIdSender) => {
     setMessages((prevMessages) => [
       ...prevMessages,
@@ -492,11 +486,17 @@ export default function VideoMeetComponent() {
   };
 
   let sendMessage = () => {
-    console.log(socketRef.current);
-    socketRef.current.emit("chat-message", message, username);
+    const text = typeof message === "string" ? message.trim() : "";
+    if (!text || !socketRef.current) return;
+    socketRef.current.emit("chat-message", text, username);
     setMessage("");
+  };
 
-    // this.setState({ message: "", sender: username })
+  const handleMessageKeyDown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
   };
 
   let connect = () => {
@@ -817,6 +817,7 @@ export default function VideoMeetComponent() {
                   <TextField
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
+                    onKeyDown={handleMessageKeyDown}
                     label="Type a message..."
                     fullWidth
                     size="medium"

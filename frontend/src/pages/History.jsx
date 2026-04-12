@@ -117,7 +117,7 @@ export default function History() {
         };
 
         fetchHistory();
-    }, []);
+    }, [getHistoryOfUser]);
 
     const formatDate = (dateString) => {
         const date = new Date(dateString);
@@ -136,88 +136,97 @@ export default function History() {
         <Box
             sx={{
                 minHeight: "100vh",
-                background: "#ffffffff",
-                padding: "90px 40px",
-                color: "white",
+                background: "linear-gradient(180deg, #f0f4fa 0%, #e8eef6 100%)",
+                pt: "88px",
+                px: { xs: 2, sm: 4 },
+                pb: 5,
             }}
         >
 
-            {/* Navbar */}
             <Box
+                component="header"
                 sx={{
                     position: "fixed",
                     top: 0,
                     left: 0,
                     width: "100%",
-                    height: "70px",
-                    backgroundColor: "#000000",
+                    height: 72,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
-                    px: 4,
+                    px: 3,
                     zIndex: 1000,
-                    borderBottom: "1px solid rgba(255,255,255,0.1)"
+                    background: "linear-gradient(90deg, #1a2332 0%, #243447 50%, #1a2332 100%)",
+                    borderBottom: "1px solid rgba(255,255,255,0.06)",
+                    boxShadow: "0 12px 40px rgba(26, 35, 50, 0.08)",
                 }}
             >
-                <img
+                <Box
+                    component="img"
                     src="/meetify.png"
                     alt="Meetify"
-                    style={{ height: "45px", cursor: "pointer" }}
+                    sx={{ height: 44, cursor: "pointer" }}
                     onClick={() => navigate("/home")}
                 />
 
-                <IconButton sx={{ color: "white" }} onClick={() => navigate("/home")}>
+                <IconButton
+                    sx={{ color: "common.white" }}
+                    onClick={() => navigate("/home")}
+                    aria-label="Back to home"
+                >
                     <HomeIcon />
                 </IconButton>
             </Box>
 
-            {/* Page Title */}
-            <Typography variant="h4" sx={{ mb: 4, fontWeight: "bold", color: "black" }}>
-                Recent Meetings
+            <Typography variant="h4" component="h1" sx={{ mb: 1, fontWeight: 700, color: "text.primary" }}>
+                Recent meetings
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 4, maxWidth: 560 }}>
+                Tap a card to rejoin. Your codes are saved when you join from the home screen.
             </Typography>
 
-            {/* If no history */}
             {meetings.length === 0 && (
-                <Typography sx={{ opacity: 0.7, fontSize: "1.2rem", color: "black" }}>
-                    No meeting history yet...
+                <Typography sx={{ opacity: 0.85, fontSize: "1.05rem", color: "text.secondary" }}>
+                    No meeting history yet. Join a room from Home to see it here.
                 </Typography>
             )}
 
-            {/* Meeting History List */}
-            <Box sx={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
-                gap: 3,
-            }}>
+            <Box
+                sx={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+                    gap: 2.5,
+                }}
+            >
                 {meetings.map((meeting, i) => (
                     <Card
                         key={i}
+                        elevation={0}
                         sx={{
-                            background: "rgba(0,0,0,0.8)",
-                            backdropFilter: "blur(6px)",
-                            borderRadius: "14px",
-                            border: "1px solid rgba(255,255,255,0.1)",
+                            borderRadius: 2,
+                            border: "1px solid",
+                            borderColor: "divider",
+                            bgcolor: "background.paper",
                             cursor: "pointer",
-                            color: "white",
-                            ":hover": {
-                                transform: "scale(1.03)",
-                                transition: "0.3s",
-                                borderColor: "#FF9839",
+                            transition: "transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease",
+                            "&:hover": {
+                                transform: "translateY(-4px)",
+                                boxShadow: "0 16px 40px rgba(26, 35, 50, 0.12)",
+                                borderColor: "primary.main",
                             },
                         }}
                         onClick={() => navigate(`/${meeting.meetingCode}`)}
                     >
-                        <CardContent>
-                            <Typography sx={{ fontSize: 18, fontWeight: 600, color: "#FF9839" }}>
-                                Code: {meeting.meetingCode}
+                        <CardContent sx={{ p: 2.5 }}>
+                            <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 0.5 }}>
+                                Meeting code
+                            </Typography>
+                            <Typography variant="h6" sx={{ fontWeight: 700, color: "primary.main", mb: 2 }}>
+                                {meeting.meetingCode}
                             </Typography>
 
-                            <Typography sx={{ mt: 1 }}>
-                                Date: {formatDate(meeting.date)}
-                            </Typography>
-
-                            <Typography sx={{ opacity: 0.85 }}>
-                                Time: {formatTime(meeting.date)}
+                            <Typography variant="body2" color="text.secondary">
+                                {formatDate(meeting.date)} · {formatTime(meeting.date)}
                             </Typography>
                         </CardContent>
                     </Card>

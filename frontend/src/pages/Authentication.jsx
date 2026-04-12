@@ -172,17 +172,14 @@
 import * as React from "react";
 import Avatar from "@mui/material/Avatar";
 import Button from "@mui/material/Button";
-import CssBaseline from "@mui/material/CssBaseline";
 import TextField from "@mui/material/TextField";
 import Paper from "@mui/material/Paper";
 import Box from "@mui/material/Box";
 import Grid from "@mui/material/Grid";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
-import { createTheme, ThemeProvider } from "@mui/material/styles";
+import Typography from "@mui/material/Typography";
 import Snackbar from "@mui/material/Snackbar";
 import { AuthContext } from "../contexts/AuthContext";
-
-const defaultTheme = createTheme();
 
 export default function Authentication() {
   // Controlled Inputs
@@ -214,7 +211,7 @@ export default function Authentication() {
     }, 15000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [wallpapers.length]);
 
   // Auth Handler
   const handleAuth = async () => {
@@ -236,12 +233,16 @@ export default function Authentication() {
     }
   };
 
-  return (
-    <ThemeProvider theme={defaultTheme}>
-      <Grid container sx={{ height: "100vh" }}>
-        <CssBaseline />
+  const handleFormKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleAuth();
+    }
+  };
 
-        {/* 📌 Background Rotating Wallpaper */}
+  return (
+    <>
+      <Grid container sx={{ minHeight: "100vh" }}>
         <Grid
           size={{ xs: 12, sm: 6, md: 7 }}
           sx={{
@@ -250,53 +251,94 @@ export default function Authentication() {
             backgroundSize: "cover",
             backgroundPosition: "center",
             transition: "background-image 1.2s ease-in-out",
+            minHeight: { xs: 220, sm: "auto" },
           }}
         />
 
-        {/* 📌 Right Form Section */}
         <Grid
           size={{ xs: 12, sm: 6, md: 5 }}
           component={Paper}
           square
-          elevation={6}
+          elevation={0}
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+            borderLeft: { sm: "1px solid" },
+            borderColor: "divider",
+            background: (t) =>
+              t.palette.mode === "light"
+                ? "linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)"
+                : t.palette.background.paper,
+          }}
         >
           <Box
             sx={{
-              my: 8,
-              mx: 4,
+              py: { xs: 4, sm: 6 },
+              px: { xs: 3, sm: 5 },
               display: "flex",
               flexDirection: "column",
-              alignItems: "center",
+              alignItems: "stretch",
+              maxWidth: 420,
+              mx: "auto",
+              width: "100%",
             }}
           >
-            <Avatar sx={{ m: 1 }}>
+            <Avatar
+              sx={{
+                m: "0 auto 1rem",
+                bgcolor: "primary.main",
+                width: 48,
+                height: 48,
+              }}
+            >
               <LockOutlinedIcon />
             </Avatar>
 
-            <Box sx={{ display: "flex", gap: 1, mb: 2 }}>
+            <Typography variant="h5" component="h1" align="center" gutterBottom sx={{ fontWeight: 700 }}>
+              Welcome to Meetify
+            </Typography>
+            <Typography variant="body2" color="text.secondary" align="center" sx={{ mb: 2 }}>
+              Sign in to join meetings or create an account.
+            </Typography>
+
+            <Box
+              sx={{
+                display: "flex",
+                gap: 1,
+                mb: 2,
+                p: 0.5,
+                bgcolor: "action.hover",
+                borderRadius: 2,
+              }}
+            >
               <Button
+                fullWidth
                 variant={formState === 0 ? "contained" : "text"}
+                color={formState === 0 ? "primary" : "inherit"}
                 onClick={() => setFormState(0)}
               >
-                Sign In
+                Sign in
               </Button>
               <Button
+                fullWidth
                 variant={formState === 1 ? "contained" : "text"}
+                color={formState === 1 ? "primary" : "inherit"}
                 onClick={() => setFormState(1)}
               >
-                Sign Up
+                Sign up
               </Button>
             </Box>
 
-            {/* Form UI */}
-            <Box sx={{ width: "100%" }}>
+            <Box component="form" onKeyDown={handleFormKeyDown} sx={{ width: "100%" }}>
               {formState === 1 && (
                 <TextField
                   fullWidth
-                  label="Full Name"
+                  label="Full name"
                   margin="normal"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  autoComplete="name"
                 />
               )}
 
@@ -306,6 +348,7 @@ export default function Authentication() {
                 margin="normal"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
               />
 
               <TextField
@@ -315,24 +358,36 @@ export default function Authentication() {
                 margin="normal"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                autoComplete={formState === 0 ? "current-password" : "new-password"}
               />
 
-              {error && <p style={{ color: "red" }}>{error}</p>}
+              {error && (
+                <Typography variant="body2" color="error" sx={{ mt: 1 }}>
+                  {error}
+                </Typography>
+              )}
 
               <Button
                 fullWidth
                 variant="contained"
+                size="large"
                 sx={{ mt: 3 }}
                 onClick={handleAuth}
               >
-                {formState === 0 ? "Login" : "Register"}
+                {formState === 0 ? "Log in" : "Create account"}
               </Button>
             </Box>
           </Box>
         </Grid>
       </Grid>
 
-      <Snackbar open={open} autoHideDuration={4000} message={message} />
-    </ThemeProvider>
+      <Snackbar
+        open={open}
+        autoHideDuration={4000}
+        onClose={() => setOpen(false)}
+        message={message}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      />
+    </>
   );
 }

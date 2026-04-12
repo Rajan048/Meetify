@@ -1,108 +1,125 @@
-import React, { useContext, useState } from 'react';
-import withAuth from '../utils/withAuth';
-import { useNavigate } from 'react-router-dom';
+import React, { useContext, useState } from "react";
+import withAuth from "../utils/withAuth";
+import { useNavigate } from "react-router-dom";
 import "../App.css";
-import { IconButton, TextField, Button } from '@mui/material';
-import RestoreIcon from '@mui/icons-material/Restore';
-import { AuthContext } from '../contexts/AuthContext';
+import { IconButton, TextField, Button, Stack, Typography, Box } from "@mui/material";
+import RestoreIcon from "@mui/icons-material/Restore";
+import VideoCallOutlinedIcon from "@mui/icons-material/VideoCallOutlined";
+import { AuthContext } from "../contexts/AuthContext";
 
 function HomeComponent() {
+  const navigate = useNavigate();
+  const [meetingCode, setMeetingCode] = useState("");
+  const { addToUserHistory } = useContext(AuthContext);
 
-    const navigate = useNavigate();
-    const [meetingCode, setMeetingCode] = useState("");
-    const { addToUserHistory } = useContext(AuthContext);
+  const handleJoinVideoCall = async () => {
+    if (!meetingCode.trim()) return;
 
-    const handleJoinVideoCall = async () => {
-        if (!meetingCode.trim()) return;
+    try {
+      await addToUserHistory(meetingCode.trim());
+      navigate(`/${meetingCode.trim()}`);
+    } catch (err) {
+      console.error("History save failed", err);
+    }
+  };
 
-        try {
-            await addToUserHistory(meetingCode);
-            navigate(`/${meetingCode}`);
-        } catch (err) {
-            console.error("History save failed", err);
-        }
-    };
+  const handleCodeKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleJoinVideoCall();
+    }
+  };
 
-    return (
-        <div>
+  return (
+    <div className="home-root">
+      <header className="home-nav">
+        <img
+          src="/meetify.png"
+          alt="Meetify"
+          onClick={() => navigate("/")}
+        />
 
-            {/* Navbar */}
-            <div
-                style={{
-                    width: "100%",
-                    height: "70px",
-                    backgroundColor: "#1c1717ff",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    padding: "0 24px",
-                    borderBottom: "1px solid #333",
-                    color: "white"
-                }}
+        <Stack direction="row" alignItems="center" spacing={1}>
+          <IconButton
+            onClick={() => navigate("/history")}
+            sx={{ color: "common.white" }}
+            aria-label="Meeting history"
+          >
+            <RestoreIcon />
+          </IconButton>
+          <Typography
+            variant="body2"
+            sx={{ color: "rgba(255,255,255,0.85)", display: { xs: "none", sm: "block" } }}
+          >
+            History
+          </Typography>
+
+          <Button
+            onClick={() => {
+              localStorage.removeItem("token");
+              navigate("/auth");
+            }}
+            variant="outlined"
+            sx={{
+              ml: 1,
+              color: "common.white",
+              borderColor: "primary.main",
+              "&:hover": {
+                borderColor: "primary.light",
+                bgcolor: "rgba(255,152,57,0.08)",
+              },
+            }}
+          >
+            Log out
+          </Button>
+        </Stack>
+      </header>
+
+      <div className="meetContainer">
+        <div className="leftPanel">
+          <Typography variant="h1" component="h1" sx={{ fontSize: "inherit" }}>
+            Video calls for everyone
+          </Typography>
+          <Typography variant="body1" component="p" sx={{ mt: 1, mb: 3, color: "text.secondary" }}>
+            Start or join a room with a code. Your recent meetings stay in History.
+          </Typography>
+
+          <div className="joinRow">
+            <TextField
+              fullWidth
+              value={meetingCode}
+              onChange={(e) => setMeetingCode(e.target.value)}
+              onKeyDown={handleCodeKeyDown}
+              label="Meeting code"
+              placeholder="e.g. team-sync-42"
+              size="medium"
+              autoComplete="off"
+            />
+            <Button
+              variant="contained"
+              color="primary"
+              size="large"
+              onClick={handleJoinVideoCall}
+              startIcon={<VideoCallOutlinedIcon />}
+              sx={{ px: 3, minWidth: { xs: "100%", sm: "auto" } }}
             >
-                <img
-                    src="/meetify.png"
-                    alt="Meetify Logo"
-                    style={{ height: "45px", cursor: "pointer" }}
-                    onClick={() => navigate("/")}
-                />
+              Join
+            </Button>
+          </div>
 
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                    <IconButton
-                        onClick={() => navigate("/history")}
-                        sx={{ color: "white" }}
-                    >
-                        <RestoreIcon />
-                    </IconButton>
-                    <p style={{ color: "white", margin: 0 }}>History</p>
-
-                    <Button
-                        onClick={() => {
-                            localStorage.removeItem("token");
-                            navigate("/auth");
-                        }}
-                        variant="outlined"
-                        sx={{
-                            color: "white",
-                            borderColor: "#FF9839",
-                            ":hover": { borderColor: "#ffae54", color: "#ffae54" }
-                        }}
-                    >
-                        Logout
-                    </Button>
-                </div>
-            </div>
-
-            {/* Main Content */}
-            <div className="meetContainer">
-                <div className="leftPanel">
-                    <h1>Video calls for everyone</h1>
-                    <p>Connect, collaborate, and communicate instantly.</p>
-
-                    <div className="joinRow">
-                        <TextField
-                            onChange={e => setMeetingCode(e.target.value)}
-                            label="Enter meeting code"
-                            variant="outlined"
-                            size="medium"
-                        />
-                        <Button
-                            onClick={handleJoinVideoCall}
-                            variant="contained"
-                            size="large"
-                        >
-                            Join
-                        </Button>
-                    </div>
-                </div>
-
-                <div className="rightPanel">
-                    <img src="/logo3.png" alt="Video Call Illustration" />
-                </div>
-            </div>
-
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="caption" color="text.secondary">
+              Tip: press Enter after typing a code to join faster.
+            </Typography>
+          </Box>
         </div>
-    );
+
+        <div className="rightPanel">
+          <img src="/logo3.png" alt="Video call illustration" />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default withAuth(HomeComponent);

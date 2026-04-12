@@ -93,7 +93,7 @@ export const connectToSocket = (server) => {
                             io.to(connections[key][a]).emit('user-left', socket.id)
                         }
 
-                        var index = connections[key].indexOf(socket.io);
+                        var index = connections[key].indexOf(socket.id);
 
                         connections[key].splice(index, 1);
 
