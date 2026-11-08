@@ -194,7 +194,6 @@ export default function Authentication() {
 
   const { handleRegister, handleLogin } = React.useContext(AuthContext);
 
-  // 🔥 Rotating Wallpapers List
   const wallpapers = [
     "https://images.unsplash.com/photo-1765476608471-c30c09564def?q=80&w=2069&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
     "https://images.unsplash.com/photo-1761857570544-83c168b5455b?q=80&w=2013&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
@@ -204,7 +203,7 @@ export default function Authentication() {
 
   const [bgIndex, setBgIndex] = React.useState(0);
 
-  // 🔁 Auto change every 15 seconds
+  // Auto change every 15 seconds
   React.useEffect(() => {
     const interval = setInterval(() => {
       setBgIndex((prev) => (prev + 1) % wallpapers.length);
