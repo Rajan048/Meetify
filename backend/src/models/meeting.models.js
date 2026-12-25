@@ -2,8 +2,15 @@ import mongoose, { Schema } from "mongoose";
 
 const meetingSchema = new Schema({
   // Registered-user owner (legacy / existing behavior)
+  // Immutable registered-user ownership. Do not use username or display name.
   user_id: {
     type: String,
+    index: true,
+  },
+  // Temporary compatibility field for migration from the old username-based schema.
+  legacy_user_id: {
+    type: String,
+    default: null,
   },
   meetingCode: {
     type: String,

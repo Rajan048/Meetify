@@ -82,9 +82,25 @@ export const AuthProvider = ({ children }) => {
     }, []);
 
 
+    const clearAuthenticatedSession = useCallback(() => {
+        localStorage.removeItem("token");
+        localStorage.removeItem("meetify_history");
+        sessionStorage.removeItem("meetify_history");
+        setUserData(null);
+    }, []);
+
+    const deleteAccount = useCallback(async () => {
+        const token = localStorage.getItem("token");
+        if (!token) throw new Error("Not authenticated");
+        await client.post("/delete_account", { token });
+        clearAuthenticatedSession();
+    }, [clearAuthenticatedSession]);
+
     const data = useMemo(() => ({
-        userData, setUserData, addToUserHistory, getHistoryOfUser, handleRegister, handleLogin
-    }), [userData, addToUserHistory, getHistoryOfUser, handleRegister, handleLogin])
+        userData, setUserData, addToUserHistory, getHistoryOfUser, handleRegister, handleLogin,
+        clearAuthenticatedSession, deleteAccount
+    }), [userData, addToUserHistory, getHistoryOfUser, handleRegister, handleLogin,
+        clearAuthenticatedSession, deleteAccount])
 
     return (
         <AuthContext.Provider value={data}>

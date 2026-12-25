@@ -10,7 +10,7 @@ import { AuthContext } from "../contexts/AuthContext";
 function HomeComponent() {
   const navigate = useNavigate();
   const [meetingCode, setMeetingCode] = useState("");
-  const { addToUserHistory } = useContext(AuthContext);
+  const { addToUserHistory, clearAuthenticatedSession, deleteAccount } = useContext(AuthContext);
 
   const handleJoinVideoCall = async () => {
     if (!meetingCode.trim()) return;
@@ -53,8 +53,32 @@ function HomeComponent() {
           </Typography>
 
           <Button
+            onClick={async () => {
+              const confirmed = window.confirm("Delete this account and permanently remove its meeting history?");
+              if (!confirmed) return;
+              try {
+                await deleteAccount();
+                navigate("/auth");
+              } catch (error) {
+                console.error("Account deletion failed", error);
+              }
+            }}
+            variant="text"
+            size="small"
+            sx={{
+              display: { xs: "none", md: "inline-flex" },
+              color: "rgba(255,255,255,0.72)",
+              minHeight: 40,
+              px: 1,
+              textTransform: "none",
+              "&:hover": { color: "#FFFFFF", bgcolor: "rgba(255,255,255,0.06)" },
+            }}
+          >
+            Delete account
+          </Button>
+          <Button
             onClick={() => {
-              localStorage.removeItem("token");
+              clearAuthenticatedSession();
               navigate("/auth");
             }}
             variant="outlined"
