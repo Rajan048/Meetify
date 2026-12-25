@@ -287,6 +287,20 @@ export default function Authentication() {
               width: "100%",
             }}
           >
+            <Box
+              component={Link}
+              to="/"
+              aria-label="Meetify Home"
+              sx={{ display: "inline-flex", alignSelf: "flex-start", alignItems: "center", mb: 1.5 }}
+            >
+              <Box
+                component="img"
+                src="/brand.svg"
+                alt="Meetify"
+                sx={{ height: { xs: 34, sm: 40 }, width: "auto", display: "block" }}
+              />
+            </Box>
+
             <Button
               component={Link}
               to="/"

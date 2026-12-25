@@ -33,8 +33,8 @@ function HomeComponent() {
   return (
     <div className="home-root">
       <header className="home-nav">
-        <Link to="/" aria-label="Meetify Home">
-          <img src="/logo.svg" alt="Meetify" />
+        <Link to="/home" aria-label="Meetify Dashboard" className="authenticated-brand-link">
+          <img src="/brand-light.svg" alt="Meetify" />
         </Link>
 
         <Stack direction="row" alignItems="center" spacing={{ xs: 0.5, sm: 1 }}>
