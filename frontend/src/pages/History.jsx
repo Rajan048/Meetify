@@ -90,7 +90,7 @@
 
 import React, { useContext, useEffect, useState } from 'react';
 import { AuthContext } from '../contexts/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
     Card,
     CardContent,
@@ -137,9 +137,9 @@ export default function History() {
             sx={{
                 minHeight: "100vh",
                 background: "linear-gradient(180deg, #f0f4fa 0%, #e8eef6 100%)",
-                pt: "88px",
+                pt: "calc(84px + env(safe-area-inset-top, 0px))",
                 px: { xs: 2, sm: 4 },
-                pb: 5,
+                pb: "calc(32px + env(safe-area-inset-bottom, 0px))",
             }}
         >
 
@@ -154,7 +154,7 @@ export default function History() {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
-                    px: 3,
+                    px: { xs: 2, sm: 3 },
                     zIndex: 1000,
                     background: '#0F172A',
                     borderBottom: "1px solid rgba(255,255,255,0.06)",
@@ -162,15 +162,21 @@ export default function History() {
                 }}
             >
                 <Box
-                    component="img"
-                    src="/brand-light.svg"
-                    alt="Meetify"
-                    sx={{ height: 44, cursor: "pointer" }}
-                    onClick={() => navigate("/home")}
-                />
+                    component={Link}
+                    to="/home"
+                    aria-label="Meetify dashboard"
+                    sx={{ display: "inline-flex", alignItems: "center" }}
+                >
+                    <Box
+                        component="img"
+                        src="/brand-light.svg"
+                        alt="Meetify"
+                        sx={{ height: { xs: 36, sm: 44 }, cursor: "pointer" }}
+                    />
+                </Box>
 
                 <IconButton
-                    sx={{ color: "common.white" }}
+                    sx={{ color: "common.white", minWidth: 44, minHeight: 44 }}
                     onClick={() => navigate("/home")}
                     aria-label="Back to home"
                 >
@@ -178,7 +184,7 @@ export default function History() {
                 </IconButton>
             </Box>
 
-            <Typography variant="h4" component="h1" sx={{ mb: 1, fontWeight: 700, color: "text.primary" }}>
+            <Typography variant="h4" component="h1" sx={{ mb: 1, fontWeight: 700, color: "text.primary", fontSize: { xs: "1.75rem", sm: "2.125rem" } }}>
                 Recent meetings
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 4, maxWidth: 560 }}>
@@ -194,7 +200,7 @@ export default function History() {
             <Box
                 sx={{
                     display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
                     gap: 2.5,
                 }}
             >

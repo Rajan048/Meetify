@@ -1,79 +1,269 @@
 .meetVideoContainer {
   position: relative;
   height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: calc(80px + var(--safe-bottom, 0px));
   background: radial-gradient(ellipse 120% 80% at 50% 0%, #1a2744 0%, #0a0e1a 55%, #05070d 100%);
 }
 
-.meetUserVideo {
-  position: absolute;
-  bottom: 10vh;
-  height: 20vh;
-  width: auto;
-  left: 16px;
-  border-radius: 16px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+.conferenceView {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+  align-content: center;
+  justify-items: stretch;
+  padding: calc(16px + var(--safe-top, 0px)) 16px 16px;
+  overflow-y: auto;
+}
+
+.videoTile,
+.selfViewWrap {
+  position: relative;
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #101C33;
   border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+
+.videoTile video,
+.selfViewWrap video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.videoTileLabel {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #F8FAFC;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.selfViewWrap {
+  position: fixed;
+  left: calc(16px + var(--safe-left, 0px));
+  bottom: calc(88px + var(--safe-bottom, 0px));
+  width: min(180px, 22vw);
+  aspect-ratio: 4 / 3;
+  z-index: 900;
+}
+
+/* While screen sharing, the shared screen becomes the primary tile in the grid. */
+.screenShareActive .selfViewWrap {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  order: -1;
+  grid-column: 1 / -1;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  z-index: 1;
 }
 
 .buttonContainers {
-  position: absolute;
-  width: 100vw;
-  bottom: 0;
+  position: fixed;
   left: 0;
-  text-align: center;
-  padding: 16px 12px 24px;
+  right: 0;
+  bottom: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 12px calc(10px + var(--safe-bottom, 0px));
   background: linear-gradient(
     180deg,
-    transparent 0%,
+    rgba(5, 7, 13, 0) 0%,
     rgba(5, 7, 13, 0.75) 40%,
-    rgba(5, 7, 13, 0.92) 100%
+    rgba(5, 7, 13, 0.94) 100%
   );
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
 
 .buttonContainers svg {
-  font-size: 2.75rem;
+  font-size: clamp(1.45rem, 4vw, 2.5rem);
 }
 
-.conferenceView {
-  display: flex;
-  flex-wrap: wrap;
-  padding: 16px;
-  gap: 12px;
-  justify-content: center;
-  align-items: flex-start;
-}
-
-.conferenceView video {
-  width: 40vw;
-  height: auto;
-  min-height: 20vh;
-  min-width: min(30vw, 280px);
-  max-width: 640px;
-  border-radius: 14px;
-  object-fit: cover;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+.buttonContainers .MuiIconButton-root {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 8px;
 }
 
 .chatRoom {
-  position: absolute;
-  height: 90vh;
+  position: fixed;
+  top: 0;
   right: 0;
-  background: rgba(255, 255, 255, 0.98);
-  border-radius: 16px 0 0 16px;
-  width: min(32vw, 420px);
-  padding-inline: 20px;
+  z-index: 1600;
+  width: clamp(300px, 32vw, 420px);
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: calc(20px + var(--safe-top, 0px)) calc(20px + var(--safe-right, 0px))
+    calc(20px + var(--safe-bottom, 0px)) 20px;
+  background: #FFFFFF;
+  border-left: 1px solid #E2E8F0;
   box-shadow: -8px 0 40px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
 }
 
 .chatContainer {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   height: 100%;
 }
 
+.chatHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.chatHeader h2 {
+  margin: 0;
+  color: #111827;
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+
+.chattingDisplay {
+  flex: 1;
+  min-height: 0;
+  background: #F5F8FF;
+  border-radius: 12px;
+  padding: 12px;
+  overflow-y: auto;
+  border: 1px solid #D2DBFF;
+  margin-bottom: 12px;
+}
+
 .chattingArea {
-  position: absolute;
-  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  width: 100%;
+  background: #FFFFFF;
+}
+
+.meetingPanel {
+  position: fixed;
+  top: calc(16px + var(--safe-top, 0px));
+  right: calc(16px + var(--safe-right, 0px));
+  z-index: 1500;
+  width: min(280px, calc(100vw - 32px));
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  font-family: "Plus Jakarta Sans", "Inter", Arial, sans-serif;
+}
+
+.meetingPanel.withChat {
+  right: calc(clamp(300px, 32vw, 420px) + 16px);
+}
+
+@media (min-width: 769px) {
+  .buttonContainers.chatOpen {
+    right: clamp(300px, 32vw, 420px);
+  }
+  .buttonContainers.chatOpen + .selfViewWrap {
+    left: calc(clamp(300px, 32vw, 420px) + 16px);
+  }
+}
+
+.meetingPanelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.meetingPanelTitle {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+@media (max-width: 768px) {
+  .conferenceView {
+    grid-template-columns: 1fr;
+    align-content: start;
+    padding: calc(10px + var(--safe-top, 0px)) 10px 10px;
+    gap: 10px;
+  }
+
+  .videoTile {
+    aspect-ratio: 16 / 10;
+  }
+
+  .selfViewWrap {
+    width: 104px;
+    aspect-ratio: 3 / 4;
+    left: calc(10px + var(--safe-left, 0px));
+    bottom: calc(86px + var(--safe-bottom, 0px));
+    border-radius: 12px;
+  }
+
+  .chatRoom {
+    width: 100%;
+    min-width: 0;
+    left: 0;
+    right: 0;
+    border-left: none;
+    padding: calc(12px + var(--safe-top, 0px)) calc(12px + var(--safe-right, 0px))
+      calc(12px + var(--safe-bottom, 0px)) calc(12px + var(--safe-left, 0px));
+  }
+
+  .meetingPanel,
+  .meetingPanel.withChat {
+    left: calc(10px + var(--safe-left, 0px));
+    right: calc(10px + var(--safe-right, 0px));
+    top: calc(10px + var(--safe-top, 0px));
+    width: auto;
+    max-height: min(60dvh, 460px);
+  }
+}
+
+@media (max-width: 360px) {
+  .buttonContainers { gap: 2px; padding: 8px 6px calc(8px + var(--safe-bottom, 0px)); }
+  .buttonContainers .MuiIconButton-root { min-width: 44px; min-height: 44px; padding: 6px; }
+  .buttonContainers svg { font-size: 1.45rem; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .meetVideoContainer { padding-bottom: calc(64px + var(--safe-bottom, 0px)); }
+  .conferenceView { align-content: start; padding: calc(8px + var(--safe-top, 0px)) 8px 8px; }
+  .buttonContainers { padding: 6px 8px calc(6px + var(--safe-bottom, 0px)); }
+  .buttonContainers .MuiIconButton-root { min-width: 42px; min-height: 42px; }
+  .selfViewWrap { width: 88px; bottom: calc(66px + var(--safe-bottom, 0px)); }
 }

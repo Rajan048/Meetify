@@ -179,6 +179,8 @@ import Grid from "@mui/material/Grid";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import Typography from "@mui/material/Typography";
 import Snackbar from "@mui/material/Snackbar";
+import { Link } from "react-router-dom";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { AuthContext } from "../contexts/AuthContext";
 
 export default function Authentication() {
@@ -245,12 +247,13 @@ export default function Authentication() {
         <Grid
           size={{ xs: 12, sm: 6, md: 7 }}
           sx={{
-            backgroundImage: `url(${wallpapers[bgIndex]})`,
+            backgroundImage: `linear-gradient(160deg, rgba(15, 23, 42, 0.72), rgba(37, 99, 235, 0.35)), url(${wallpapers[bgIndex]})`,
+            backgroundColor: "#0F172A",
             backgroundRepeat: "no-repeat",
             backgroundSize: "cover",
             backgroundPosition: "center",
             transition: "background-image 1.2s ease-in-out",
-            minHeight: { xs: 220, sm: "auto" },
+            minHeight: { xs: 180, sm: "auto" },
           }}
         />
 
@@ -263,6 +266,7 @@ export default function Authentication() {
             display: "flex",
             flexDirection: "column",
             justifyContent: "center",
+            borderTop: { xs: "1px solid", sm: "none" },
             borderLeft: { sm: "1px solid" },
             borderColor: "divider",
             background: (t) =>
@@ -274,7 +278,7 @@ export default function Authentication() {
           <Box
             sx={{
               py: { xs: 4, sm: 6 },
-              px: { xs: 3, sm: 5 },
+              px: { xs: 2.5, sm: 5 },
               display: "flex",
               flexDirection: "column",
               alignItems: "stretch",
@@ -283,6 +287,16 @@ export default function Authentication() {
               width: "100%",
             }}
           >
+            <Button
+              component={Link}
+              to="/"
+              size="small"
+              startIcon={<ArrowBackIcon fontSize="small" />}
+              sx={{ alignSelf: "flex-start", color: "primary.main", textTransform: "none", mb: 1 }}
+            >
+              Back to Meetify
+            </Button>
+
             <Avatar
               sx={{
                 m: "0 auto 1rem",
@@ -370,7 +384,7 @@ export default function Authentication() {
                 fullWidth
                 variant="contained"
                 size="large"
-                sx={{ mt: 3 }}
+                sx={{ mt: 3, minHeight: 48 }}
                 onClick={handleAuth}
               >
                 {formState === 0 ? "Log in" : "Create account"}
@@ -386,6 +400,7 @@ export default function Authentication() {
         onClose={() => setOpen(false)}
         message={message}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ mb: "calc(16px + env(safe-area-inset-bottom))", maxWidth: "calc(100vw - 32px)" }}
       />
     </>
   );

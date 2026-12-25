@@ -21,6 +21,8 @@ import MicOffIcon from "@mui/icons-material/MicOff";
 import ScreenShareIcon from "@mui/icons-material/ScreenShare";
 import StopScreenShareIcon from "@mui/icons-material/StopScreenShare";
 import ChatIcon from "@mui/icons-material/Chat";
+import PeopleOutlineIcon from "@mui/icons-material/PeopleOutline";
+import CloseIcon from "@mui/icons-material/Close";
 import server from '../environment';
 
 const server_url = server;
@@ -66,7 +68,25 @@ export default function VideoMeetComponent() {
 
   let [screen, setScreen] = useState();
 
-  let [showModal, setModal] = useState(true);
+  const isCompactViewport = () => typeof window !== "undefined" && window.innerWidth <= 768;
+  const [compactViewport, setCompactViewport] = useState(isCompactViewport);
+  let [showModal, setModal] = useState(false);
+  const [showControlsPanel, setShowControlsPanel] = useState(() => !isCompactViewport());
+
+  useEffect(() => {
+    const syncViewport = () => {
+      const compact = isCompactViewport();
+      setCompactViewport(compact);
+      if (compact) {
+        setShowControlsPanel(false);
+      } else {
+        setModal(false);
+        setShowControlsPanel(true);
+      }
+    };
+    window.addEventListener("resize", syncViewport);
+    return () => window.removeEventListener("resize", syncViewport);
+  }, []);
 
   let [screenAvailable, setScreenAvailable] = useState();
 
@@ -635,6 +655,25 @@ export default function VideoMeetComponent() {
   const inviteLink = `${window.location.origin}/${roomCode}`;
   const isHost = roomRole === "host";
 
+  const toggleChat = () => {
+    setModal((wasOpen) => {
+      const next = !wasOpen;
+      if (next) {
+        setNewMessages(0);
+        if (isCompactViewport()) setShowControlsPanel(false);
+      }
+      return next;
+    });
+  };
+
+  const toggleControlsPanel = () => {
+    setShowControlsPanel((wasOpen) => {
+      const next = !wasOpen;
+      if (next && isCompactViewport()) setModal(false);
+      return next;
+    });
+  };
+
   const copyInviteLink = async () => {
     try {
       await navigator.clipboard.writeText(inviteLink);
@@ -727,13 +766,13 @@ export default function VideoMeetComponent() {
       {askForUsername === true ? (
         <div
           style={{
-            minHeight: "100vh",
+            minHeight: "100dvh",
             width: "100%",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             background: "#F8FAFC",
-            padding: "20px",
+            padding: "calc(20px + var(--safe-top, 0px)) 16px calc(20px + var(--safe-bottom, 0px))",
           }}
         >
           <div
@@ -741,7 +780,7 @@ export default function VideoMeetComponent() {
               width: "100%",
               maxWidth: "440px",
               background: "#ffffff",
-              padding: "32px",
+              padding: "clamp(20px, 5vw, 32px)",
               borderRadius: "18px",
               border: "1px solid #E2E8F0",
               boxShadow: "0px 10px 30px rgba(15,23,42,0.08)",
@@ -825,13 +864,13 @@ export default function VideoMeetComponent() {
               />
             ) : null}
 
-            <div style={{ display: "flex", gap: "10px", justifyContent: "center", marginBottom: "18px" }}>
+            <div style={{ display: "flex", gap: "10px", justifyContent: "center", marginBottom: "18px", flexWrap: "wrap" }}>
               <Button
                 variant={video ? "contained" : "outlined"}
                 size="small"
                 onClick={() => setVideo((v) => !v)}
                 startIcon={video ? <VideocamIcon fontSize="small" /> : <VideocamOffIcon fontSize="small" />}
-                sx={{ borderRadius: "8px" }}
+                sx={{ borderRadius: "8px", minHeight: 44, flex: { xs: "1 1 140px", sm: "0 1 auto" } }}
               >
                 {video ? "Camera on" : "Camera off"}
               </Button>
@@ -840,7 +879,7 @@ export default function VideoMeetComponent() {
                 size="small"
                 onClick={() => setAudio((a) => !a)}
                 startIcon={audio ? <MicIcon fontSize="small" /> : <MicOffIcon fontSize="small" />}
-                sx={{ borderRadius: "8px" }}
+                sx={{ borderRadius: "8px", minHeight: 44, flex: { xs: "1 1 140px", sm: "0 1 auto" } }}
               >
                 {audio ? "Mic on" : "Mic off"}
               </Button>
@@ -850,7 +889,7 @@ export default function VideoMeetComponent() {
             <div
               style={{
                 width: "100%",
-                height: "230px",
+                height: "clamp(190px, 32dvh, 230px)",
                 background: "#0F172A",
                 borderRadius: "12px",
                 overflow: "hidden",
@@ -862,6 +901,7 @@ export default function VideoMeetComponent() {
                 ref={localVideoref}
                 autoPlay
                 muted
+                playsInline
                 style={{
                   width: "100%",
                   height: "100%",
@@ -891,6 +931,7 @@ export default function VideoMeetComponent() {
               sx={{
                 background: "#2563EB",
                 color: "#ffffff",
+                minHeight: 48,
                 paddingY: "10px",
                 borderRadius: "8px",
                 fontSize: "1rem",
@@ -910,36 +951,31 @@ export default function VideoMeetComponent() {
           </div>
         </div>
       ) : (
-        <div className={styles.meetVideoContainer}>
-          {(isHost || roomParticipants.length > 1) ? (
-            <div
-              style={{
-                position: "fixed",
-                top: 16,
-                right: 16,
-                zIndex: 2000,
-                background: "#FFFFFF",
-                border: "1px solid #E2E8F0",
-                borderRadius: "12px",
-                padding: "14px 16px",
-                width: "260px",
-                boxShadow: "0 8px 24px rgba(15,23,42,0.12)",
-                fontFamily: '"Plus Jakarta Sans", "Inter", Arial, sans-serif',
-              }}
-            >
-              <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "#111827", marginBottom: "8px" }}>
-                {isHost ? "Host controls" : "Participants"}
+        <div className={`${styles.meetVideoContainer}${screen === true ? ` ${styles.screenShareActive}` : ""}`}>
+          {(showControlsPanel && (isHost || roomParticipants.length > 1 || waitingList.length > 0)) ? (
+            <div className={`${styles.meetingPanel}${showModal && !compactViewport ? ` ${styles.withChat}` : ""}`}>
+              <div className={styles.meetingPanelHeader}>
+                <div className={styles.meetingPanelTitle}>
+                  {isHost ? "Host controls" : "Participants"} ({roomParticipants.length})
+                </div>
+                <IconButton
+                  size="small"
+                  onClick={toggleControlsPanel}
+                  aria-label="Close participants panel"
+                >
+                  <CloseIcon fontSize="small" />
+                </IconButton>
               </div>
               {isHost ? (
                 <>
-                  <div style={{ fontSize: "0.78rem", color: "#64748B", wordBreak: "break-all", marginBottom: "8px" }}>
+                  <div style={{ fontSize: "0.78rem", color: "#64748B", wordBreak: "break-all", margin: "8px 0" }}>
                     Invite link: {inviteLink}
                   </div>
-                  <div style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
-                    <button type="button" className="btn-primary" style={{ padding: "8px 12px", fontSize: "0.82rem" }} onClick={copyInviteLink}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "12px" }}>
+                    <button type="button" className="btn-primary" style={{ padding: "8px 12px", fontSize: "0.82rem", minHeight: 40 }} onClick={copyInviteLink}>
                       {inviteCopied ? "Copied" : "Copy link"}
                     </button>
-                    <button type="button" className="btn-secondary" style={{ padding: "8px 12px", fontSize: "0.82rem" }} onClick={endMeetingForAll}>
+                    <button type="button" className="btn-secondary" style={{ padding: "8px 12px", fontSize: "0.82rem", minHeight: 40 }} onClick={endMeetingForAll}>
                       End meeting
                     </button>
                   </div>
@@ -948,9 +984,11 @@ export default function VideoMeetComponent() {
               <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "190px", overflowY: "auto" }}>
                 {roomParticipants.map((p) => (
                   <div key={p.socketId} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "0.84rem", color: "#334155" }}>
-                    <span>{p.name || "Guest"}{p.role === "host" ? " \u00b7 Host" : ""}</span>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {p.name || "Guest"}{p.role === "host" ? " \u00b7 Host" : ""}
+                    </span>
                     {isHost && p.socketId !== socketIdRef.current ? (
-                      <button type="button" onClick={() => removeParticipant(p.socketId)} style={{ border: "none", background: "none", color: "#B91C1C", fontWeight: 600, cursor: "pointer", fontSize: "0.8rem" }}>
+                      <button type="button" onClick={() => removeParticipant(p.socketId)} style={{ border: "none", background: "none", color: "#B91C1C", fontWeight: 600, cursor: "pointer", fontSize: "0.8rem", padding: "4px" }}>
                         Remove
                       </button>
                     ) : null}
@@ -964,12 +1002,12 @@ export default function VideoMeetComponent() {
                   </div>
                   {waitingList.map((w) => (
                     <div key={w.socketId} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "0.82rem", color: "#334155", marginBottom: "8px" }}>
-                      <span>{w.name || "Guest"}</span>
-                      <span style={{ display: "flex", gap: "6px" }}>
-                        <button type="button" onClick={() => approveGuest(w.socketId)} style={{ border: "none", background: "#EFF6FF", color: "#1D4ED8", fontWeight: 600, cursor: "pointer", fontSize: "0.78rem", borderRadius: "6px", padding: "3px 8px" }}>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{w.name || "Guest"}</span>
+                      <span style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                        <button type="button" onClick={() => approveGuest(w.socketId)} style={{ border: "none", background: "#EFF6FF", color: "#1D4ED8", fontWeight: 600, cursor: "pointer", fontSize: "0.78rem", borderRadius: "6px", padding: "6px 8px" }}>
                           Admit
                         </button>
-                        <button type="button" onClick={() => denyGuest(w.socketId)} style={{ border: "none", background: "#FEF2F2", color: "#B91C1C", fontWeight: 600, cursor: "pointer", fontSize: "0.78rem", borderRadius: "6px", padding: "3px 8px" }}>
+                        <button type="button" onClick={() => denyGuest(w.socketId)} style={{ border: "none", background: "#FEF2F2", color: "#B91C1C", fontWeight: 600, cursor: "pointer", fontSize: "0.78rem", borderRadius: "6px", padding: "6px 8px" }}>
                           Deny
                         </button>
                       </span>
@@ -980,135 +1018,15 @@ export default function VideoMeetComponent() {
             </div>
           ) : null}
           {showModal ? (
-            // <div className={styles.chatRoom}>
-            //   <div className={styles.chatContainer}>
-            //     <h1>Chat</h1>
-
-            //     <div className={styles.chattingDisplay}>
-            //       {messages.length !== 0 ? (
-            //         messages.map((item, index) => {
-            //           console.log(messages);
-            //           return (
-            //             <div
-            //               key={index}
-            //               style={{
-            //                 display: "flex",
-            //                 justifyContent:
-            //                   item.sender === username
-            //                     ? "flex-end"
-            //                     : "flex-start",
-            //                 marginBottom: "10px",
-            //               }}
-            //             >
-            //               <div
-            //                 style={{
-            //                   maxWidth: "60%",
-            //                   padding: "10px 14px",
-            //                   borderRadius: "12px",
-            //                   backgroundColor:
-            //                     item.sender === username
-            //                       ? "#1976d2"
-            //                       : "#e0e0e0",
-            //                   color:
-            //                     item.sender === username ? "white" : "black",
-            //                   textAlign: "left",
-            //                 }}
-            //               >
-            //                 <p
-            //                   style={{
-            //                     fontSize: "12px",
-            //                     margin: 0,
-            //                     opacity: 0.8,
-            //                   }}
-            //                 >
-            //                   {item.sender}
-            //                 </p>
-            //                 <p style={{ margin: 0 }}>{item.data}</p>
-            //               </div>
-            //             </div>
-
-            //             // <div style={{ marginBottom: "20px" }} key={index}>
-            //             //     <p style={{ fontWeight: "bold" }}>{item.sender}</p>
-            //             //     <p>{item.data}</p>
-            //             // </div>
-            //           );
-            //         })
-            //       ) : (
-            //         <p>No Messages Yet</p>
-            //       )}
-            //     </div>
-
-            //     <div className={styles.chattingArea}>
-            //       <TextField
-            //         value={message}
-            //         onChange={(e) => setMessage(e.target.value)}
-            //         id="outlined-basic"
-            //         label="Enter Your chat"
-            //         variant="outlined"
-            //       />
-            //       <Button variant="contained" onClick={sendMessage}>
-            //         Send
-            //       </Button>
-            //     </div>
-            //   </div>
-            // </div>
-
-            <div className={styles.chatRoom}
-              style={{
-                position: "fixed",
-                top: 0,
-                right: 0,
-                height: "100vh", // FULL HEIGHT
-                width: "32vw",
-                background: "#ffffff",
-                borderLeft: "1px solid rgba(0,0,0,0.1)",
-                display: "flex",
-                flexDirection: "column",
-                padding: "20px",
-                overflow: "hidden",
-                zIndex: 10 // stays above video
-              }}
-            >
-              <div className={styles.chatContainer} style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-                <h2
-                  style={{
-                    margin: "4px 0 14px 0",
-                    color: "#111827",
-                    textAlign: "center",
-                    fontWeight: "600",
-                    fontSize: "20px"
-                  }}
-                >
-                  Chat
-                </h2>
-
-                {/* <div
-                  className={styles.chattingDisplay}
-                  style={{
-                    flex: 1,
-                    background: "#f5f8ff",
-                    borderRadius: "12px",
-                    padding: "12px",
-                    overflowY: "auto",
-                    border: "1px solid #d2dbff",
-                    marginBottom: "12px",
-                     paddingBottom: "90px",
-                  }}
-                > */}
-                <div
-                  className={styles.chattingDisplay}
-                  style={{
-                    flex: 1,
-                    background: "#f5f8ff",
-                    borderRadius: "12px",
-                    padding: "12px",
-                    overflowY: "auto",
-                    border: "1px solid #d2dbff",
-                    marginBottom: "12px",
-                    height: "calc(100% - 110px)", // Reduced height for input space
-                  }}
-                >
-
+            <div className={styles.chatRoom} role="dialog" aria-label="Meeting chat">
+              <div className={styles.chatContainer}>
+                <div className={styles.chatHeader}>
+                  <h2>Chat</h2>
+                  <IconButton size="small" onClick={toggleChat} aria-label="Close chat">
+                    <CloseIcon fontSize="small" />
+                  </IconButton>
+                </div>
+                <div className={styles.chattingDisplay}>
                   {messages.length ? (
                     messages.map((item, index) => (
                       <div
@@ -1122,7 +1040,7 @@ export default function VideoMeetComponent() {
                       >
                         <div
                           style={{
-                            maxWidth: "70%",
+                            maxWidth: "80%",
                             padding: "10px 14px",
                             borderRadius:
                               item.sender === username
@@ -1135,6 +1053,7 @@ export default function VideoMeetComponent() {
                             color:
                               item.sender === username ? "white" : "#111827",
                             fontSize: "14px",
+                            overflowWrap: "anywhere",
                             boxShadow: "0px 2px 6px rgba(0,0,0,0.05)",
                           }}
                         >
@@ -1159,33 +1078,20 @@ export default function VideoMeetComponent() {
                   )}
                 </div>
 
-                <div
-                  className={styles.chattingArea}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "10px",
-                    width: "100%",
-                    paddingTop: "8px",
-                    position: "sticky",
-                    bottom: 0,
-                    background: "#ffffff",
-                    paddingBottom: "10px"
-                  }}
-                >
-
+                <div className={styles.chattingArea}>
                   <TextField
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     onKeyDown={handleMessageKeyDown}
                     label="Type a message..."
                     fullWidth
-                    size="medium"
+                    size={compactViewport ? "small" : "medium"}
                     sx={{
                       background: "#ffffff",
                       borderRadius: "10px",
                       "& .MuiOutlinedInput-root": {
                         borderRadius: "10px",
+                        fontSize: compactViewport ? "16px" : undefined,
                       },
                       "& .MuiOutlinedInput-root.Mui-focused fieldset": {
                         borderColor: "#2563EB",
@@ -1195,7 +1101,6 @@ export default function VideoMeetComponent() {
                       },
                     }}
                   />
-
                   <Button
                     variant="contained"
                     onClick={sendMessage}
@@ -1203,65 +1108,79 @@ export default function VideoMeetComponent() {
                       backgroundColor: "#2563EB",
                       ":hover": { backgroundColor: "#1D4ED8" },
                       borderRadius: "10px",
-                      padding: "12px 22px",
+                      minWidth: 64,
+                      minHeight: compactViewport ? 40 : 46,
+                      px: compactViewport ? 1.5 : 2.5,
                       fontWeight: "600",
-                      textTransform: "uppercase"
+                      textTransform: "uppercase",
+                      flexShrink: 0,
                     }}
                   >
                     Send
                   </Button>
                 </div>
-
               </div>
             </div>
+          ) : null}
 
-          ) : (
-            <></>
-          )}
-
-          <div className={styles.buttonContainers}>
-            <IconButton onClick={handleVideo} style={{ color: "white" }}>
+          <div className={`${styles.buttonContainers}${showModal && !compactViewport ? ` ${styles.chatOpen}` : ""}`}>
+            <IconButton onClick={handleVideo} style={{ color: "white" }} aria-label={video ? "Turn camera off" : "Turn camera on"} title={video ? "Camera off" : "Camera on"}>
               {video === true ? <VideocamIcon /> : <VideocamOffIcon />}
             </IconButton>
-            <IconButton onClick={handleEndCall} style={{ color: "red" }}>
-              <CallEndIcon />
-            </IconButton>
-            <IconButton onClick={handleAudio} style={{ color: "white" }}>
+            <IconButton onClick={handleAudio} style={{ color: "white" }} aria-label={audio ? "Mute microphone" : "Unmute microphone"} title={audio ? "Mute" : "Unmute"}>
               {audio === true ? <MicIcon /> : <MicOffIcon />}
             </IconButton>
 
             {screenAvailable === true ? (
-              <IconButton onClick={handleScreen} style={{ color: "white" }}>
+              <IconButton onClick={handleScreen} style={{ color: screen === true ? "#93C5FD" : "white" }} aria-label={screen === true ? "Stop screen sharing" : "Share screen"} title={screen === true ? "Stop sharing" : "Share screen"}>
                 {screen === true ? (
-                  <ScreenShareIcon />
-                ) : (
                   <StopScreenShareIcon />
+                ) : (
+                  <ScreenShareIcon />
                 )}
               </IconButton>
-            ) : (
-              <></>
-            )}
+            ) : null}
 
             <Badge badgeContent={newMessages} max={999} color="secondary">
               <IconButton
-                onClick={() => setModal(!showModal)}
-                style={{ color: "white" }}
+                onClick={toggleChat}
+                style={{ color: showModal ? "#93C5FD" : "white" }}
+                aria-label="Toggle chat"
+                title="Chat"
               >
-                <ChatIcon />{" "}
+                <ChatIcon />
               </IconButton>
             </Badge>
+
+            <Badge badgeContent={waitingList.length || 0} max={99} color="error">
+              <IconButton
+                onClick={toggleControlsPanel}
+                style={{ color: showControlsPanel ? "#93C5FD" : "white" }}
+                aria-label="Toggle participants and host controls"
+                title="Participants"
+              >
+                <PeopleOutlineIcon />
+              </IconButton>
+            </Badge>
+
+            <IconButton onClick={handleEndCall} style={{ color: "#F87171", background: "rgba(239, 68, 68, 0.16)" }} aria-label="Leave meeting" title="Leave meeting">
+              <CallEndIcon />
+            </IconButton>
           </div>
 
-          <video
-            className={styles.meetUserVideo}
-            ref={localVideoref}
-            autoPlay
-            muted
-          ></video>
+          <div className={styles.selfViewWrap}>
+            <video
+              ref={localVideoref}
+              autoPlay
+              muted
+              playsInline
+            ></video>
+            <span className={styles.videoTileLabel}>You{screen === true ? " · Sharing screen" : ""}</span>
+          </div>
 
           <div className={styles.conferenceView}>
             {videos.map((video) => (
-              <div key={video.socketId}>
+              <div className={styles.videoTile} key={video.socketId}>
                 <video
                   data-socket={video.socketId}
                   ref={(ref) => {
@@ -1270,7 +1189,11 @@ export default function VideoMeetComponent() {
                     }
                   }}
                   autoPlay
+                  playsInline
                 ></video>
+                <span className={styles.videoTileLabel}>
+                  {roomParticipants.find((p) => p.socketId === video.socketId)?.name || "Participant"}
+                </span>
               </div>
             ))}
           </div>

@@ -1,6 +1,6 @@
 import React, { useContext, useState } from "react";
 import withAuth from "../utils/withAuth";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import "../App.css";
 import { IconButton, TextField, Button, Stack, Typography, Box } from "@mui/material";
 import RestoreIcon from "@mui/icons-material/Restore";
@@ -33,16 +33,14 @@ function HomeComponent() {
   return (
     <div className="home-root">
       <header className="home-nav">
-        <img
-          src="/logo.svg"
-          alt="Meetify"
-          onClick={() => navigate("/")}
-        />
+        <Link to="/" aria-label="Meetify Home">
+          <img src="/logo.svg" alt="Meetify" />
+        </Link>
 
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" alignItems="center" spacing={{ xs: 0.5, sm: 1 }}>
           <IconButton
             onClick={() => navigate("/history")}
-            sx={{ color: "common.white" }}
+            sx={{ color: "common.white", minWidth: 44, minHeight: 44 }}
             aria-label="Meeting history"
           >
             <RestoreIcon />
@@ -60,8 +58,11 @@ function HomeComponent() {
               navigate("/auth");
             }}
             variant="outlined"
+            size="small"
             sx={{
-              ml: 1,
+              ml: { xs: 0, sm: 1 },
+              minHeight: 40,
+              px: { xs: 1.5, sm: 2 },
               color: "common.white",
               borderColor: "rgba(255,255,255,0.35)",
               "&:hover": {
