@@ -8,7 +8,12 @@ export default function PublicLayout() {
   const { pathname } = useLocation();
 
   useEffect(() => {
+    // Override the global CSS smooth scroll so a fresh page opens at the very top immediately.
+    const root = document.documentElement;
+    const previousBehavior = root.style.scrollBehavior;
+    root.style.scrollBehavior = "auto";
     window.scrollTo(0, 0);
+    root.style.scrollBehavior = previousBehavior;
   }, [pathname]);
 
   return (
