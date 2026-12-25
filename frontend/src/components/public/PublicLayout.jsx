@@ -8,7 +8,11 @@ export default function PublicLayout() {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    // Override the global CSS smooth scroll so a fresh page opens at the very top immediately.
+    // Prevent the browser from restoring a previous scroll offset on public route changes,
+    // and override the global CSS smooth scroll so a fresh page opens at the very top immediately.
+    if ("scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
     const root = document.documentElement;
     const previousBehavior = root.style.scrollBehavior;
     root.style.scrollBehavior = "auto";
