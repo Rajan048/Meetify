@@ -1,0 +1,14 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 56" role="img" aria-label="Meetify">
+  <defs>
+    <style>
+      .word { font: 700 32px/1 "Plus Jakarta Sans", "Inter", "Segoe UI", Arial, sans-serif; letter-spacing: -0.02em; }
+    </style>
+  </defs>
+  <!-- Mark: geometric M with subtle video signal cue -->
+  <g transform="translate(0,6)">
+    <path d="M8 38V8.5C8 6.567 9.567 5 11.5 5H12.1C13.28 5 14.39 5.55 15.08 6.48L28 24L40.92 6.48C41.61 5.55 42.72 5 43.9 5H44.5C46.433 5 48 6.567 48 8.5V38" fill="none" stroke="#2563EB" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="28" cy="31.5" r="3" fill="#2563EB"/>
+    <path d="M22.8 36.2C24.4 38.1 26.1 39 28 39C29.9 39 31.6 38.1 33.2 36.2" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+  </g>
+  <text class="word" x="62" y="37" fill="#111827">meetify</text>
+</svg>

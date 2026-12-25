@@ -1,5 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useLocation, useParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import io from "socket.io-client";
+import {
+  getGuestSession,
+  setGuestSession,
+  clearGuestSession,
+  getMeetingInfo,
+  joinMeetingAsGuest,
+  isGuestSessionValid,
+} from "../utils/guestMeeting";
 import { Badge, IconButton, TextField } from "@mui/material";
 import { Button } from "@mui/material";
 import VideocamIcon from "@mui/icons-material/Videocam";
@@ -22,6 +32,25 @@ const peerConfigConnections = {
 };
 
 export default function VideoMeetComponent() {
+  const { url } = useParams();
+  const location = useLocation();
+  const roomCode = String(url || window.location.pathname.split("/").filter(Boolean).pop() || "");
+  const initialSession = (() => {
+    const candidate = location.state?.guestSession || getGuestSession(roomCode);
+    return isGuestSessionValid(candidate, roomCode) ? candidate : null;
+  })();
+  const [guestSession, setGuestSessionState] = useState(initialSession);
+  const activeSessionRef = useRef(initialSession);
+  const [roomRole, setRoomRole] = useState(initialSession?.role || "guest");
+  const [roomParticipants, setRoomParticipants] = useState([]);
+  const [waitingList, setWaitingList] = useState([]);
+  const [roomInfo, setRoomInfo] = useState({ isGuestRoom: false, requiresPasscode: false, waitingRoomEnabled: false });
+  const [roomNotice, setRoomNotice] = useState("");
+  const [roomJoinError, setRoomJoinError] = useState("");
+  const [roomFatalError, setRoomFatalError] = useState("");
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const [busyConnect, setBusyConnect] = useState(false);
+  const [lobbyPasscode, setLobbyPasscode] = useState("");
   var socketRef = useRef();
   let socketIdRef = useRef();
 
@@ -31,9 +60,9 @@ export default function VideoMeetComponent() {
 
   let [audioAvailable, setAudioAvailable] = useState(true);
 
-  let [video, setVideo] = useState([]);
+  let [video, setVideo] = useState(true);
 
-  let [audio, setAudio] = useState();
+  let [audio, setAudio] = useState(true);
 
   let [screen, setScreen] = useState();
 
@@ -49,7 +78,7 @@ export default function VideoMeetComponent() {
 
   let [askForUsername, setAskForUsername] = useState(true);
 
-  let [username, setUsername] = useState("");
+  let [username, setUsername] = useState(guestSession?.displayName || "");
 
   const videoRef = useRef([]);
 
@@ -69,10 +98,30 @@ export default function VideoMeetComponent() {
 
 
   useEffect(() => {
-    console.log("HELLO");
     getPermissions();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Validate the meeting link before showing the pre-join screen.
+  useEffect(() => {
+    let cancelled = false;
+    if (!roomCode) return undefined;
+    getMeetingInfo(roomCode)
+      .then((info) => {
+        if (!cancelled) setRoomInfo(info || {});
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const status = err?.response?.status;
+        const msg = status === 410
+          ? "This meeting has expired. Ask the host to start a new one."
+          : status === 404
+            ? "We could not find an active meeting with this code."
+            : "";
+        if (msg) setRoomFatalError(msg);
+      });
+    return () => { cancelled = true; };
+  }, [roomCode]);
 
   let getDislayMedia = () => {
     if (screen) {
@@ -88,38 +137,26 @@ export default function VideoMeetComponent() {
 
   const getPermissions = async () => {
     try {
-      const videoPermission = await navigator.mediaDevices.getUserMedia({
-        video: true,
-      });
-      if (videoPermission) {
-        setVideoAvailable(true);
-        console.log("Video permission granted");
-      } else {
-        setVideoAvailable(false);
-        console.log("Video permission denied");
+      let videoOk = false;
+      let audioOk = false;
+      try {
+        videoOk = !!(await navigator.mediaDevices.getUserMedia({ video: true }));
+      } catch {
+        videoOk = false;
       }
-
-      const audioPermission = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-      });
-      if (audioPermission) {
-        setAudioAvailable(true);
-        console.log("Audio permission granted");
-      } else {
-        setAudioAvailable(false);
-        console.log("Audio permission denied");
+      setVideoAvailable(videoOk);
+      try {
+        audioOk = !!(await navigator.mediaDevices.getUserMedia({ audio: true }));
+      } catch {
+        audioOk = false;
       }
+      setAudioAvailable(audioOk);
+      setScreenAvailable(!!navigator.mediaDevices.getDisplayMedia);
 
-      if (navigator.mediaDevices.getDisplayMedia) {
-        setScreenAvailable(true);
-      } else {
-        setScreenAvailable(false);
-      }
-
-      if (videoAvailable || audioAvailable) {
+      if (videoOk || audioOk) {
         const userMediaStream = await navigator.mediaDevices.getUserMedia({
-          video: videoAvailable,
-          audio: audioAvailable,
+          video: videoOk,
+          audio: audioOk,
         });
         if (userMediaStream) {
           window.localStream = userMediaStream;
@@ -140,9 +177,16 @@ export default function VideoMeetComponent() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video, audio]);
+  // Reflect lobby camera/mic toggles on the preview stream.
+  useEffect(() => {
+    if (!askForUsername || !window.localStream) return;
+    window.localStream.getVideoTracks().forEach((track) => { track.enabled = !!video; });
+    window.localStream.getAudioTracks().forEach((track) => { track.enabled = !!audio; });
+  }, [video, audio, askForUsername]);
+
   let getMedia = () => {
-    setVideo(videoAvailable);
-    setAudio(audioAvailable);
+    setVideo(!!(video && videoAvailable));
+    setAudio(!!(audio && audioAvailable));
     connectToSocketServer();
   };
 
@@ -217,7 +261,7 @@ export default function VideoMeetComponent() {
   let getUserMedia = () => {
     if ((video && videoAvailable) || (audio && audioAvailable)) {
       navigator.mediaDevices
-        .getUserMedia({ video: video, audio: audio })
+        .getUserMedia({ video: !!(video && videoAvailable), audio: !!(audio && audioAvailable) })
         .then(getUserMediaSuccess)
         .then((stream) => { })
         .catch((e) => console.log(e));
@@ -320,6 +364,27 @@ export default function VideoMeetComponent() {
     }
   };
 
+  const stopLocalMedia = () => {
+    try {
+      window.localStream?.getTracks().forEach((track) => track.stop());
+    } catch (e) {
+      console.log(e);
+    }
+  };
+
+  const leaveMeetingScreen = (notice) => {
+    stopLocalMedia();
+    clearGuestSession(roomCode);
+    activeSessionRef.current = null;
+    setGuestSessionState(null);
+    setRoomParticipants([]);
+    setWaitingList([]);
+    setRoomRole("guest");
+    setRoomNotice(notice);
+    setAskForUsername(true);
+    if (socketRef.current) socketRef.current.disconnect();
+  };
+
   let connectToSocketServer = () => {
     socketRef.current = io(server_url, {
       transports: ["websocket", "polling"],
@@ -328,14 +393,83 @@ export default function VideoMeetComponent() {
     socketRef.current.on("signal", gotMessageFromServer);
 
     socketRef.current.on("connect", () => {
-      socketRef.current.emit("join-call", window.location.href);
       socketIdRef.current = socketRef.current.id;
+      const session = activeSessionRef.current;
 
-      socketRef.current.on("chat-message", addMessage);
+      if (session && isGuestSessionValid(session, roomCode)) {
+        socketRef.current.emit(
+          "join-room",
+          {
+            roomCode,
+            name: session.displayName || "Guest",
+            guestToken: session.guestToken,
+          },
+          (res) => {
+            if (res && res.ok) {
+              setRoomRole(res.role || "guest");
+              setRoomJoinError("");
+            } else {
+              setRoomJoinError(res?.message || "Unable to join this meeting.");
+              const expired = /expired|invalid|no longer active/i.test(res?.message || "");
+              if (expired) leaveMeetingScreen(res.message);
+              else {
+                setAskForUsername(true);
+                if (socketRef.current) socketRef.current.disconnect();
+              }
+            }
+          }
+        );
+      } else if (!roomInfo.isGuestRoom && !roomInfo.requiresPasscode) {
+        // Legacy registered-user / direct-room behavior
+        socketRef.current.emit("join-call", window.location.href);
+      } else {
+        setRoomJoinError("Please enter your display name to join this meeting.");
+        setAskForUsername(true);
+        socketRef.current.disconnect();
+      }
+    });
 
-      socketRef.current.on("user-left", (id) => {
-        setVideos((videos) => videos.filter((video) => video.socketId !== id));
-      });
+    socketRef.current.on("room-participants", (data) => {
+      setRoomParticipants(data.participants || []);
+      const me = (data.participants || []).find((p) => p.socketId === socketIdRef.current);
+      if (me) setRoomRole(me.role);
+    });
+
+    socketRef.current.on("waiting-list", (data) => {
+      setWaitingList(data.waiting || []);
+    });
+
+    socketRef.current.on("room-error", (data) => {
+      setRoomNotice(data?.message || "Unable to join this meeting.");
+      leaveMeetingScreen(data?.message || "Unable to join this meeting.");
+    });
+
+    socketRef.current.on("waiting-room", () => {
+      setRoomNotice("You are in the waiting room. The host will admit you shortly.");
+    });
+
+    socketRef.current.on("waiting-room-approved", () => {
+      setRoomNotice("");
+      setRoomRole("guest");
+    });
+
+    socketRef.current.on("waiting-room-denied", () => {
+      leaveMeetingScreen("The host declined your request to join this meeting.");
+    });
+
+    socketRef.current.on("removed-by-host", () => {
+      leaveMeetingScreen("The host removed you from the meeting.");
+    });
+
+    socketRef.current.on("room-ended", () => {
+      leaveMeetingScreen("This meeting has ended.");
+    });
+
+    socketRef.current.on("chat-message", addMessage);
+
+    socketRef.current.on("user-left", (id) => {
+      setVideos((videos) => videos.filter((video) => video.socketId !== id));
+    });
 
       socketRef.current.on("user-joined", (id, clients) => {
         clients.forEach((socketListId) => {
@@ -427,7 +561,6 @@ export default function VideoMeetComponent() {
           }
         }
       });
-    });
   };
 
   let silence = () => {
@@ -499,25 +632,99 @@ export default function VideoMeetComponent() {
     }
   };
 
+  const inviteLink = `${window.location.origin}/${roomCode}`;
+  const isHost = roomRole === "host";
+
+  const copyInviteLink = async () => {
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      setInviteCopied(true);
+      setTimeout(() => setInviteCopied(false), 2000);
+    } catch {
+      setInviteCopied(false);
+    }
+  };
+
+  const confirmGuestIdentity = async () => {
+    setRoomJoinError("");
+    setRoomNotice("");
+    const name = (username || "").trim();
+    if (name.length < 2) {
+      setRoomJoinError("Please enter your display name (at least 2 characters).");
+      return;
+    }
+    setBusyConnect(true);
+    try {
+      let session = guestSession;
+      if (!session || session.meetingCode !== roomCode || !isGuestSessionValid(session, roomCode)) {
+        const data = await joinMeetingAsGuest(roomCode, name, lobbyPasscode.trim());
+        session = {
+          meetingCode: data.meetingCode,
+          guestToken: data.guestToken,
+          displayName: data.displayName,
+          role: data.role || "guest",
+          expiresAt: data.expiresAt,
+        };
+        setGuestSession(roomCode, session);
+        setGuestSessionState(session);
+      }
+      activeSessionRef.current = session;
+      setRoomRole(session.role || "guest");
+      setAskForUsername(false);
+      getMedia();
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status === 410) setRoomJoinError("This meeting has expired. Ask the host to start a new one.");
+      else if (status === 401) setRoomJoinError("Incorrect meeting passcode. Please try again.");
+      else if (status === 404) setRoomJoinError("This meeting is no longer active.");
+      else setRoomJoinError(err?.response?.data?.message || "Invalid or expired meeting.");
+    } finally {
+      setBusyConnect(false);
+    }
+  };
+
+  const approveGuest = (targetSocketId) => {
+    if (!isHost || !socketRef.current) return;
+    socketRef.current.emit("host-approve-guest", { targetSocketId }, (res) => {
+      if (res && !res.ok) setRoomNotice(res.message || "Could not admit guest.");
+    });
+  };
+
+  const denyGuest = (targetSocketId) => {
+    if (!isHost || !socketRef.current) return;
+    socketRef.current.emit("host-deny-guest", { targetSocketId }, (res) => {
+      if (res && !res.ok) setRoomNotice(res.message || "Could not decline guest.");
+    });
+  };
+
+  const removeParticipant = (targetSocketId) => {
+    if (!isHost || !socketRef.current) return;
+    socketRef.current.emit("host-remove-participant", { roomCode, targetSocketId }, (res) => {
+      if (res && !res.ok) setRoomNotice(res.message || "Could not remove participant.");
+    });
+  };
+
+  const endMeetingForAll = () => {
+    if (!isHost || !socketRef.current) return;
+    socketRef.current.emit("end-room", { roomCode }, () => {
+      window.location.href = "/";
+    });
+  };
+
   let connect = () => {
-    setAskForUsername(false);
-    getMedia();
+    if (guestSession && guestSession.role === "host" && isGuestSessionValid(guestSession, roomCode)) {
+      activeSessionRef.current = guestSession;
+      setRoomRole("host");
+      setAskForUsername(false);
+      getMedia();
+    } else {
+      confirmGuestIdentity();
+    }
   };
 
   return (
     <div>
       {askForUsername === true ? (
-        // <div>
-
-        //     <h2>Enter into Lobby </h2>
-        //     <TextField id="outlined-basic" label="Username" value={username} onChange={e => setUsername(e.target.value)} variant="outlined" />
-        //     <Button variant="contained" onClick={connect}>Connect</Button>
-
-        //     <div>
-        //         <video ref={localVideoref} autoPlay muted></video>
-        //     </div>
-
-        // </div>
         <div
           style={{
             minHeight: "100vh",
@@ -525,63 +732,130 @@ export default function VideoMeetComponent() {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            background: "#e9f0ff", // Very light blue background
+            background: "#F8FAFC",
             padding: "20px",
           }}
         >
           <div
             style={{
-              width: "420px",
+              width: "100%",
+              maxWidth: "440px",
               background: "#ffffff",
               padding: "32px",
               borderRadius: "18px",
-              boxShadow: "0px 4px 20px rgba(0,0,0,0.1)",
+              border: "1px solid #E2E8F0",
+              boxShadow: "0px 10px 30px rgba(15,23,42,0.08)",
               textAlign: "center",
             }}
           >
             <h2
               style={{
-                marginBottom: "15px",
-                color: "#1d3557",
-                fontWeight: 600,
+                marginBottom: "8px",
+                color: "#111827",
+                fontWeight: 700,
+                fontSize: "1.5rem",
               }}
             >
               Welcome to Meetify Lobby
             </h2>
 
-            <p style={{ color: "#5e6c84", marginBottom: "25px" }}>
-              Before joining, check your video and enter your name
+            <p style={{ color: "#475569", marginBottom: "18px", fontSize: "0.95rem" }}>
+              Before joining, check your camera and microphone and enter your name
             </p>
 
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "8px", marginBottom: "18px", flexWrap: "wrap" }}>
+              <span style={{ fontSize: "0.84rem", color: "#64748B" }}>Meeting code:</span>
+              <strong style={{ fontSize: "0.9rem", color: "#111827", letterSpacing: "0.04em" }}>{roomCode}</strong>
+              {guestSession?.role === "host" ? (
+                <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#1D4ED8", background: "#EFF6FF", border: "1px solid #DBEAFE", borderRadius: "999px", padding: "2px 10px" }}>
+                  Host
+                </span>
+              ) : null}
+            </div>
+
+            {roomFatalError ? (
+              <div role="alert" style={{ color: "#B91C1C", background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: "10px", padding: "12px", fontSize: "0.9rem", marginBottom: "16px" }}>
+                {roomFatalError}
+                <div style={{ marginTop: "10px" }}>
+                  <Link to="/" style={{ color: "#2563EB", fontWeight: 600 }}>Back to home</Link>
+                </div>
+              </div>
+            ) : null}
+            {roomNotice ? (
+              <p style={{ color: /waiting room/i.test(roomNotice) ? "#1D4ED8" : "#B91C1C", fontSize: "0.9rem", marginBottom: "14px" }}>{roomNotice}</p>
+            ) : null}
+            {roomJoinError ? <p style={{ color: "#B91C1C", fontSize: "0.9rem", marginBottom: "14px" }} role="alert">{roomJoinError}</p> : null}
+
             <TextField
-              label="Enter your Name"
+              label="Display name"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               variant="outlined"
               fullWidth
+              inputProps={{ maxLength: 60 }}
               sx={{
-                mb: 3,
-                background: "#f7faff",
+                mb: 2,
+                background: "#F8FAFC",
                 borderRadius: "8px",
                 "& .MuiOutlinedInput-root.Mui-focused fieldset": {
-                  borderColor: "#3a7bd5",
+                  borderColor: "#2563EB",
                 },
                 "& .MuiInputLabel-root.Mui-focused": {
-                  color: "#3a7bd5",
+                  color: "#2563EB",
                 },
               }}
             />
+
+            {roomInfo.requiresPasscode && (!guestSession || !isGuestSessionValid(guestSession, roomCode)) ? (
+              <TextField
+                label="Meeting passcode"
+                type="password"
+                value={lobbyPasscode}
+                onChange={(e) => setLobbyPasscode(e.target.value)}
+                variant="outlined"
+                fullWidth
+                inputProps={{ maxLength: 32 }}
+                sx={{
+                  mb: 2,
+                  background: "#F8FAFC",
+                  borderRadius: "8px",
+                  "& .MuiOutlinedInput-root.Mui-focused fieldset": { borderColor: "#2563EB" },
+                  "& .MuiInputLabel-root.Mui-focused": { color: "#2563EB" },
+                }}
+              />
+            ) : null}
+
+            <div style={{ display: "flex", gap: "10px", justifyContent: "center", marginBottom: "18px" }}>
+              <Button
+                variant={video ? "contained" : "outlined"}
+                size="small"
+                onClick={() => setVideo((v) => !v)}
+                startIcon={video ? <VideocamIcon fontSize="small" /> : <VideocamOffIcon fontSize="small" />}
+                sx={{ borderRadius: "8px" }}
+              >
+                {video ? "Camera on" : "Camera off"}
+              </Button>
+              <Button
+                variant={audio ? "contained" : "outlined"}
+                size="small"
+                onClick={() => setAudio((a) => !a)}
+                startIcon={audio ? <MicIcon fontSize="small" /> : <MicOffIcon fontSize="small" />}
+                sx={{ borderRadius: "8px" }}
+              >
+                {audio ? "Mic on" : "Mic off"}
+              </Button>
+            </div>
 
             {/* Video Preview */}
             <div
               style={{
                 width: "100%",
                 height: "230px",
-                background: "#dce7ff",
+                background: "#0F172A",
                 borderRadius: "12px",
                 overflow: "hidden",
-                marginBottom: "25px",
-                border: "2px solid #c6d6ff",
+                marginBottom: "20px",
+                border: "1px solid #E2E8F0",
               }}
             >
               <video
@@ -596,29 +870,115 @@ export default function VideoMeetComponent() {
               ></video>
             </div>
 
-            {/* Connect Button */}
+            {guestSession?.role === "host" ? (
+              <div style={{ textAlign: "left", background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: "10px", padding: "12px 14px", marginBottom: "18px" }}>
+                <div style={{ fontSize: "0.8rem", fontWeight: 600, color: "#334155", marginBottom: "6px" }}>
+                  Share this invitation link
+                </div>
+                <div style={{ fontSize: "0.78rem", color: "#64748B", wordBreak: "break-all", marginBottom: "10px" }}>
+                  {inviteLink}
+                </div>
+                <button type="button" className="btn-secondary" style={{ padding: "7px 12px", fontSize: "0.82rem" }} onClick={copyInviteLink}>
+                  {inviteCopied ? "Copied" : "Copy link"}
+                </button>
+              </div>
+            ) : null}
+
             <Button
               variant="contained"
               fullWidth
+              disabled={busyConnect || !!roomFatalError}
               sx={{
-                background: "linear-gradient(90deg, #3a7bd5, #00d2ff)",
+                background: "#2563EB",
                 color: "#ffffff",
                 paddingY: "10px",
                 borderRadius: "8px",
                 fontSize: "1rem",
                 fontWeight: 600,
-                ":hover": {
-                  background: "linear-gradient(90deg, #2d63aa, #05b7e5)",
+                "&:hover": {
+                  background: "#1D4ED8",
                 },
               }}
               onClick={connect}
             >
-              Join Meeting
+              {busyConnect
+                ? "Checking meeting..."
+                : guestSession?.role === "host"
+                  ? "Enter Meeting"
+                  : "Join Meeting"}
             </Button>
           </div>
         </div>
       ) : (
         <div className={styles.meetVideoContainer}>
+          {(isHost || roomParticipants.length > 1) ? (
+            <div
+              style={{
+                position: "fixed",
+                top: 16,
+                right: 16,
+                zIndex: 2000,
+                background: "#FFFFFF",
+                border: "1px solid #E2E8F0",
+                borderRadius: "12px",
+                padding: "14px 16px",
+                width: "260px",
+                boxShadow: "0 8px 24px rgba(15,23,42,0.12)",
+                fontFamily: '"Plus Jakarta Sans", "Inter", Arial, sans-serif',
+              }}
+            >
+              <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "#111827", marginBottom: "8px" }}>
+                {isHost ? "Host controls" : "Participants"}
+              </div>
+              {isHost ? (
+                <>
+                  <div style={{ fontSize: "0.78rem", color: "#64748B", wordBreak: "break-all", marginBottom: "8px" }}>
+                    Invite link: {inviteLink}
+                  </div>
+                  <div style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
+                    <button type="button" className="btn-primary" style={{ padding: "8px 12px", fontSize: "0.82rem" }} onClick={copyInviteLink}>
+                      {inviteCopied ? "Copied" : "Copy link"}
+                    </button>
+                    <button type="button" className="btn-secondary" style={{ padding: "8px 12px", fontSize: "0.82rem" }} onClick={endMeetingForAll}>
+                      End meeting
+                    </button>
+                  </div>
+                </>
+              ) : null}
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "190px", overflowY: "auto" }}>
+                {roomParticipants.map((p) => (
+                  <div key={p.socketId} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "0.84rem", color: "#334155" }}>
+                    <span>{p.name || "Guest"}{p.role === "host" ? " \u00b7 Host" : ""}</span>
+                    {isHost && p.socketId !== socketIdRef.current ? (
+                      <button type="button" onClick={() => removeParticipant(p.socketId)} style={{ border: "none", background: "none", color: "#B91C1C", fontWeight: 600, cursor: "pointer", fontSize: "0.8rem" }}>
+                        Remove
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+              {isHost && waitingList.length > 0 ? (
+                <div style={{ marginTop: "12px", borderTop: "1px solid #E2E8F0", paddingTop: "10px" }}>
+                  <div style={{ fontSize: "0.8rem", fontWeight: 700, color: "#111827", marginBottom: "8px" }}>
+                    Waiting room ({waitingList.length})
+                  </div>
+                  {waitingList.map((w) => (
+                    <div key={w.socketId} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "0.82rem", color: "#334155", marginBottom: "8px" }}>
+                      <span>{w.name || "Guest"}</span>
+                      <span style={{ display: "flex", gap: "6px" }}>
+                        <button type="button" onClick={() => approveGuest(w.socketId)} style={{ border: "none", background: "#EFF6FF", color: "#1D4ED8", fontWeight: 600, cursor: "pointer", fontSize: "0.78rem", borderRadius: "6px", padding: "3px 8px" }}>
+                          Admit
+                        </button>
+                        <button type="button" onClick={() => denyGuest(w.socketId)} style={{ border: "none", background: "#FEF2F2", color: "#B91C1C", fontWeight: 600, cursor: "pointer", fontSize: "0.78rem", borderRadius: "6px", padding: "3px 8px" }}>
+                          Deny
+                        </button>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {showModal ? (
             // <div className={styles.chatRoom}>
             //   <div className={styles.chatContainer}>
@@ -713,7 +1073,7 @@ export default function VideoMeetComponent() {
                 <h2
                   style={{
                     margin: "4px 0 14px 0",
-                    color: "#1d3557",
+                    color: "#111827",
                     textAlign: "center",
                     fontWeight: "600",
                     fontSize: "20px"
@@ -770,10 +1130,10 @@ export default function VideoMeetComponent() {
                                 : "16px 16px 16px 0",
                             background:
                               item.sender === username
-                                ? "#FF9839"
+                                ? "#2563EB"
                                 : "#e3eaff",
                             color:
-                              item.sender === username ? "white" : "#1d3557",
+                              item.sender === username ? "white" : "#111827",
                             fontSize: "14px",
                             boxShadow: "0px 2px 6px rgba(0,0,0,0.05)",
                           }}
@@ -828,10 +1188,10 @@ export default function VideoMeetComponent() {
                         borderRadius: "10px",
                       },
                       "& .MuiOutlinedInput-root.Mui-focused fieldset": {
-                        borderColor: "#FF9839",
+                        borderColor: "#2563EB",
                       },
                       "& .MuiInputLabel-root.Mui-focused": {
-                        color: "#FF9839",
+                        color: "#2563EB",
                       },
                     }}
                   />
@@ -840,8 +1200,8 @@ export default function VideoMeetComponent() {
                     variant="contained"
                     onClick={sendMessage}
                     sx={{
-                      backgroundColor: "#FF9839",
-                      ":hover": { backgroundColor: "#e07821" },
+                      backgroundColor: "#2563EB",
+                      ":hover": { backgroundColor: "#1D4ED8" },
                       borderRadius: "10px",
                       padding: "12px 22px",
                       fontWeight: "600",

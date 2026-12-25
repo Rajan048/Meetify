@@ -156,14 +156,14 @@ export default function History() {
                     justifyContent: "space-between",
                     px: 3,
                     zIndex: 1000,
-                    background: "linear-gradient(90deg, #1a2332 0%, #243447 50%, #1a2332 100%)",
+                    background: '#0F172A',
                     borderBottom: "1px solid rgba(255,255,255,0.06)",
-                    boxShadow: "0 12px 40px rgba(26, 35, 50, 0.08)",
+                    boxShadow: '0 1px 0 rgba(255,255,255,0.06)',
                 }}
             >
                 <Box
                     component="img"
-                    src="/meetify.png"
+                    src="/brand-light.svg"
                     alt="Meetify"
                     sx={{ height: 44, cursor: "pointer" }}
                     onClick={() => navigate("/home")}

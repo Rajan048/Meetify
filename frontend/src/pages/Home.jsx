@@ -34,7 +34,7 @@ function HomeComponent() {
     <div className="home-root">
       <header className="home-nav">
         <img
-          src="/meetify.png"
+          src="/logo.svg"
           alt="Meetify"
           onClick={() => navigate("/")}
         />
@@ -63,10 +63,10 @@ function HomeComponent() {
             sx={{
               ml: 1,
               color: "common.white",
-              borderColor: "primary.main",
+              borderColor: "rgba(255,255,255,0.35)",
               "&:hover": {
-                borderColor: "primary.light",
-                bgcolor: "rgba(255,152,57,0.08)",
+                borderColor: "#FFFFFF",
+                bgcolor: "rgba(255,255,255,0.08)",
               },
             }}
           >
@@ -115,7 +115,7 @@ function HomeComponent() {
         </div>
 
         <div className="rightPanel">
-          <img src="/logo3.png" alt="Video call illustration" />
+          <img src="/preview-meeting.svg" alt="Video call illustration" />
         </div>
       </div>
     </div>

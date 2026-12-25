@@ -1,0 +1,90 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" width="1200" height="750" role="img" aria-label="Meetify meeting interface showing video tiles, host controls and call toolbar">
+  <defs>
+    <style>
+      .sans { font-family: 'Plus Jakarta Sans','Inter','Segoe UI',Arial,sans-serif; }
+    </style>
+    <radialGradient id="stage" cx="50%" cy="0%" r="110%" fx="50%" fy="0%">
+      <stop offset="0%" stop-color="#1A2744"/>
+      <stop offset="55%" stop-color="#0A0E1A"/>
+      <stop offset="100%" stop-color="#05070D"/>
+    </radialGradient>
+    <linearGradient id="toolbarFade" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#05070D" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#05070D" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#05070D" stop-opacity="0.92"/>
+    </linearGradient>
+    <clipPath id="screenClip">
+      <rect x="24" y="24" width="1152" height="702" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <!-- App window frame -->
+  <rect x="0" y="0" width="1200" height="750" rx="20" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2"/>
+
+  <g clip-path="url(#screenClip)">
+    <!-- Meeting canvas matching the live meeting background -->
+    <rect x="24" y="24" width="1152" height="702" fill="url(#stage)"/>
+
+    <!-- Remote participant video tiles -->
+    <rect x="120" y="96" width="450" height="286" rx="14" fill="#101C33" stroke="#FFFFFF" stroke-opacity="0.12"/>
+    <circle cx="345" cy="216" r="46" fill="#243452"/>
+    <circle cx="345" cy="198" r="21" fill="#33486D"/>
+    <path d="M295 286c8-30 27-46 50-46s42 16 50 46" fill="#33486D"/>
+
+    <rect x="590" y="96" width="450" height="286" rx="14" fill="#0D172B" stroke="#FFFFFF" stroke-opacity="0.12"/>
+    <circle cx="815" cy="216" r="46" fill="#21304C"/>
+    <circle cx="815" cy="198" r="21" fill="#2E4264"/>
+    <path d="M765 286c8-30 27-46 50-46s42 16 50 46" fill="#2E4264"/>
+
+    <!-- Local self-view (bottom-left, as rendered in the meeting room) -->
+    <rect x="56" y="436" width="218" height="138" rx="16" fill="#0B1426" stroke="#FFFFFF" stroke-opacity="0.18"/>
+    <circle cx="165" cy="491" r="26" fill="#243452"/>
+    <circle cx="165" cy="478" r="12" fill="#33486D"/>
+    <path d="M133 544c5-18 16-28 32-28s27 10 32 28" fill="#33486D"/>
+
+    <!-- Host controls card (fixed top-right in the real meeting room) -->
+    <rect x="886" y="48" width="262" height="266" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="904" y="76" class="sans" font-size="14" font-weight="700" fill="#111827">Host controls</text>
+    <text x="904" y="100" class="sans" font-size="10" fill="#64748B">Invite link: meetify/room</text>
+
+    <rect x="904" y="112" width="108" height="30" rx="8" fill="#2563EB"/>
+    <text x="922" y="131" class="sans" font-size="11" font-weight="600" fill="#FFFFFF">Copy link</text>
+    <rect x="1020" y="112" width="112" height="30" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <text x="1038" y="131" class="sans" font-size="11" font-weight="600" fill="#111827">End meeting</text>
+
+    <line x1="904" y1="156" x2="1130" y2="156" stroke="#E2E8F0"/>
+    <text x="904" y="182" class="sans" font-size="12" font-weight="600" fill="#334155">Host · Host</text>
+    <line x1="904" y1="198" x2="1130" y2="198" stroke="#F1F5F9"/>
+    <text x="904" y="224" class="sans" font-size="12" font-weight="500" fill="#334155">Guest</text>
+    <text x="1090" y="224" class="sans" font-size="11" font-weight="600" fill="#B91C1C">Remove</text>
+    <line x1="904" y1="240" x2="1130" y2="240" stroke="#F1F5F9"/>
+    <text x="904" y="266" class="sans" font-size="12" font-weight="500" fill="#334155">Guest</text>
+    <text x="1090" y="266" class="sans" font-size="11" font-weight="600" fill="#B91C1C">Remove</text>
+
+    <!-- Bottom call toolbar -->
+    <rect x="24" y="588" width="1152" height="138" fill="url(#toolbarFade)"/>
+    <g>
+      <circle cx="480" cy="654" r="26" fill="#1E293B" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <rect x="472" y="644" width="12" height="17" rx="6" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <path d="M468 661c0 5.5 4.5 10 10 10s10-4.5 10-10" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+      <path d="M478 671v5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+
+      <circle cx="556" cy="654" r="26" fill="#1E293B" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <path d="M543 652c3-3 6-4 13-4s10 1 13 4" fill="none" stroke="#EF4444" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M541 660l6-6 5 5-5 5z" fill="#EF4444"/>
+      <path d="M571 660l-6-6-5 5 5 5z" fill="#EF4444"/>
+
+      <circle cx="632" cy="654" r="26" fill="#1E293B" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <rect x="627" y="643" width="10" height="16" rx="5" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <path d="M623 658c0 5.5 4.5 10 10 10s10-4.5 10-10" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+      <path d="M632 668v4" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+
+      <circle cx="708" cy="654" r="26" fill="#1E293B" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <rect x="696" y="644" width="20" height="15" rx="3" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <path d="M716 649l8-4v18l-8-4z" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+
+      <circle cx="784" cy="654" r="26" fill="#1E293B" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <path d="M772 644h24v18h-16l-8 6z" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

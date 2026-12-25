@@ -4,32 +4,34 @@ export const appTheme = createTheme({
   palette: {
     mode: "light",
     primary: {
-      main: "#FF9839",
-      dark: "#e07821",
-      light: "#ffb366",
+      main: "#2563EB",
+      dark: "#1D4ED8",
+      light: "#3B82F6",
+      contrastText: "#FFFFFF",
     },
     secondary: {
-      main: "#1d3557",
+      main: "#111827",
     },
     background: {
-      default: "#f0f4fa",
-      paper: "#ffffff",
+      default: "#F8FAFC",
+      paper: "#FFFFFF",
     },
     text: {
-      primary: "#1a2332",
-      secondary: "#5c6b7f",
+      primary: "#111827",
+      secondary: "#475569",
     },
+    divider: "#E2E8F0",
   },
   typography: {
     fontFamily:
-      '"Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-    h1: { fontWeight: 700, letterSpacing: "-0.03em" },
-    h2: { fontWeight: 600, letterSpacing: "-0.02em" },
-    h3: { fontWeight: 600 },
+      '"Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+    h1: { fontWeight: 700, letterSpacing: "-0.03em", color: "#111827" },
+    h2: { fontWeight: 700, letterSpacing: "-0.02em", color: "#111827" },
+    h3: { fontWeight: 600, color: "#111827" },
     button: { textTransform: "none", fontWeight: 600 },
   },
   shape: {
-    borderRadius: 12,
+    borderRadius: 10,
   },
   components: {
     MuiButton: {
@@ -37,10 +39,12 @@ export const appTheme = createTheme({
         root: {
           borderRadius: 10,
           boxShadow: "none",
+          "&:hover": { boxShadow: "none" },
         },
         containedPrimary: {
           "&:hover": {
-            boxShadow: "0 8px 20px rgba(255, 152, 57, 0.35)",
+            backgroundColor: "#1D4ED8",
+            boxShadow: "0 4px 12px rgba(37, 99, 235, 0.2)",
           },
         },
       },
@@ -48,6 +52,20 @@ export const appTheme = createTheme({
     MuiTextField: {
       defaultProps: {
         variant: "outlined",
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
+            borderColor: "#2563EB",
+          },
+        },
+      },
+    },
+    MuiLink: {
+      styleOverrides: {
+        root: { color: "#2563EB" },
       },
     },
     MuiPaper: {

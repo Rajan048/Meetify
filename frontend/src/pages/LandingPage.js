@@ -16,7 +16,7 @@ export default function LandingPage() {
       <nav>
         <div className="navHeader">
           <Link to="/">
-            <img src="/meetify.png" alt="Meetify" />
+            <img src="/brand-light.svg" alt="Meetify" />
           </Link>
         </div>
 
@@ -44,7 +44,7 @@ export default function LandingPage() {
       <div className="landingMainContainer">
         <div className="landing-hero-text">
           <h1>
-            <span style={{ color: "#FF9839" }}>Connect</span> with people who
+            <span style={{ color: "#2563EB" }}>Connect</span> with people who
             matter
           </h1>
           <p className="landing-tagline">

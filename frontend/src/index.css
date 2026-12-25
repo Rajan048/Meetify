@@ -1,12 +1,16 @@
 :root {
-  --meetify-orange: #ff9839;
-  --meetify-orange-dark: #e07821;
-  --meetify-navy: #1d3557;
-  --meetify-surface: #f0f4fa;
-  --meetify-ink: #1a2332;
-  --meetify-muted: #5c6b7f;
+  --meetify-blue: #2563EB;
+  --meetify-blue-dark: #1D4ED8;
+  --meetify-midnight: #111827;
+  --meetify-navy: #0F172A;
+  --meetify-surface: #F8FAFC;
+  --meetify-surface-alt: #F1F5F9;
+  --meetify-ink: #111827;
+  --meetify-muted: #475569;
+  --meetify-slate: #64748B;
+  --meetify-border: #E2E8F0;
   --meetify-radius-lg: 16px;
-  --meetify-shadow: 0 12px 40px rgba(26, 35, 50, 0.08);
+  --meetify-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
 }
 
 * {
@@ -21,7 +25,7 @@ html {
 
 body {
   margin: 0;
-  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto,
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto,
     Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -30,7 +34,7 @@ body {
 }
 
 ::selection {
-  background: rgba(255, 152, 57, 0.25);
+  background: rgba(37, 99, 235, 0.16);
   color: var(--meetify-ink);
 }
 
