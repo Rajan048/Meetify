@@ -13,8 +13,6 @@ import {
   issueGuestCredential,
   isGuestRemoved,
 } from "./guest.controller.js";
-import { Meeting } from "../models/meeting.models.js";
-
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_REQUESTS = 40;
 const hits = new Map();
@@ -79,28 +77,21 @@ export const getGuestMeetingHandler = async (req, res) => {
       return res.status(httpStatus.BAD_REQUEST).json({ message: "Invalid meeting code." });
     }
     const meeting = await getMeetingByCode(code);
-    // Legacy/ephemeral room: no DB record means it can still be joined (existing behavior).
+    // Only meetings backed by a real record can be validated or joined.
     if (!meeting) {
-      return res.status(httpStatus.OK).json({
-        meetingCode: code,
-        isGuestRoom: false,
-        active: true,
-        expiresAt: null,
-        requiresPasscode: false,
-        waitingRoomEnabled: false,
-        legacy: true,
-      });
+      return res.status(httpStatus.NOT_FOUND).json({ message: "Meeting not found." });
     }
     if (meeting.active === false) {
-      return res.status(httpStatus.NOT_FOUND).json({ message: "Meeting not found or has ended." });
+      return res.status(httpStatus.GONE).json({ message: "This meeting has ended." });
     }
     if (isRoomExpired(meeting)) {
       return res.status(httpStatus.GONE).json({ message: "This meeting has expired." });
     }
+    // Return only non-sensitive join metadata; never hashes, tokens, or owner details.
     return res.status(httpStatus.OK).json({
       meetingCode: meeting.meetingCode,
       isGuestRoom: !!meeting.isGuestRoom,
-      active: meeting.active !== false,
+      active: true,
       expiresAt: meeting.expiresAt || null,
       requiresPasscode: !!meeting.passcodeHash,
       waitingRoomEnabled: !!meeting.waitingRoomEnabled,
@@ -125,37 +116,41 @@ export const joinGuestMeetingHandler = async (req, res) => {
     if (!isValidPasscode(passcode)) {
       return res.status(httpStatus.BAD_REQUEST).json({ message: "Invalid passcode." });
     }
-    const meeting = await Meeting.findOne({ meetingCode: code });
-    if (meeting && meeting.active === false) {
-      return res.status(httpStatus.NOT_FOUND).json({ message: "Meeting not found or has ended." });
+    const meeting = await getMeetingByCode(code);
+    if (!meeting) {
+      return res.status(httpStatus.NOT_FOUND).json({ message: "Meeting not found." });
     }
-    if (meeting && isRoomExpired(meeting)) {
+    if (meeting.active === false) {
+      return res.status(httpStatus.GONE).json({ message: "This meeting has ended." });
+    }
+    if (isRoomExpired(meeting)) {
       return res.status(httpStatus.GONE).json({ message: "This meeting has expired." });
     }
     if (isGuestRemoved(meeting, name)) {
       return res.status(httpStatus.FORBIDDEN).json({ message: "The host has removed you from this meeting." });
     }
-    if (meeting && meeting.passcodeHash) {
+    if (meeting.passcodeHash) {
       if (!passcode || !safeCompareHex(hashGuestToken(passcode), meeting.passcodeHash)) {
         return res.status(httpStatus.UNAUTHORIZED).json({ message: "Incorrect meeting passcode." });
       }
     }
 
     // Room-scoped, temporary participant credential (never a user account).
-    const expiresAt = meeting && meeting.expiresAt ? meeting.expiresAt : new Date(Date.now() + 12 * 60 * 60 * 1000);
+    // Never issue a credential for a room without an existing DB record.
+    const expiresAt = meeting.expiresAt || new Date(Date.now() + 12 * 60 * 60 * 1000);
     const guestToken = issueGuestCredential({
-      roomCode: meeting ? meeting.meetingCode : code,
+      roomCode: meeting.meetingCode,
       role: "guest",
       displayName: name,
       expiresAt,
     });
     return res.status(httpStatus.OK).json({
-      meetingCode: meeting ? meeting.meetingCode : code,
+      meetingCode: meeting.meetingCode,
       guestToken,
       role: "guest",
       displayName: name,
       expiresAt,
-      waitingRoomEnabled: meeting ? !!meeting.waitingRoomEnabled : false,
+      waitingRoomEnabled: !!meeting.waitingRoomEnabled,
     });
   } catch (e) {
     console.error("joinGuestMeeting error", e);

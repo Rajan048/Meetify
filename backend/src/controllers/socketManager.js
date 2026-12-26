@@ -124,7 +124,9 @@ const admitSocketToRoom = (io, socket, { roomCode, name, role, meeting }) => {
         "chat-message",
         messages[roomCode][a]["data"],
         messages[roomCode][a]["sender"],
-        messages[roomCode][a]["socket-id-sender"]
+        messages[roomCode][a]["socket-id-sender"],
+        messages[roomCode][a].id,
+        messages[roomCode][a].timestamp
       );
     }
   }
@@ -157,10 +159,13 @@ export const connectToSocket = (server) => {
         }
 
         const meeting = await getMeetingByCode(roomCode);
-        if (meeting && meeting.active === false) {
+        if (!meeting) {
+          return ack && ack({ ok: false, message: "Meeting not found." });
+        }
+        if (meeting.active === false) {
           return ack && ack({ ok: false, message: "This meeting is no longer active." });
         }
-        if (meeting && isRoomExpired(meeting)) {
+        if (isRoomExpired(meeting)) {
           return ack && ack({ ok: false, message: "This meeting has expired." });
         }
         if (isGuestRemoved(meeting, name)) {
@@ -199,7 +204,7 @@ export const connectToSocket = (server) => {
           return ack && ack(admitSocketToRoom(io, socket, { roomCode, name, role, meeting }));
         }
 
-        // Legacy / registered-user room (or no DB record): preserve open-join behavior.
+        // Registered-user room: preserve open-join behavior for existing rooms.
         return ack && ack(admitSocketToRoom(io, socket, { roomCode, name, role: "participant", meeting }));
       } catch (err) {
         console.error("join-room error", err);
@@ -213,18 +218,22 @@ export const connectToSocket = (server) => {
       const roomCode = normalizeRoomCode(String(path || "").split("/").pop() || path);
       try {
         const meeting = await getMeetingByCode(roomCode);
-        if (meeting && meeting.isGuestRoom) {
+        if (!meeting) {
+          socket.emit("room-error", { roomCode, message: "Meeting not found." });
+          return;
+        }
+        if (meeting.isGuestRoom) {
           socket.emit("room-error", {
             roomCode,
             message: "This meeting requires a valid invitation. Join using the meeting link or code.",
           });
           return;
         }
-        if (meeting && meeting.active === false) {
+        if (meeting.active === false) {
           socket.emit("room-error", { roomCode, message: "This meeting is no longer active." });
           return;
         }
-        if (meeting && isRoomExpired(meeting)) {
+        if (isRoomExpired(meeting)) {
           socket.emit("room-error", { roomCode, message: "This meeting has expired." });
           return;
         }
@@ -239,15 +248,51 @@ export const connectToSocket = (server) => {
       io.to(toId).emit("signal", socket.id, message);
     });
 
-    socket.on("chat-message", (data, sender) => {
+    socket.on("media-status", (payload = {}) => {
+      const room = getRoomCodeFromSocket(socket);
+      if (!room) return;
+      io.to(room).emit("media-status", {
+        socketId: socket.id,
+        videoEnabled: payload.videoEnabled === true,
+        audioEnabled: payload.audioEnabled === true,
+        screenSharing: payload.screenSharing === true,
+      });
+    });
+
+    socket.on("screen-share-status", (payload = {}) => {
+      const room = getRoomCodeFromSocket(socket);
+      if (!room) return;
+      io.to(room).emit("screen-share-status", {
+        socketId: socket.id,
+        sharing: payload.sharing === true,
+      });
+    });
+
+    socket.on("chat-message", (data, sender, clientMessageId) => {
       const matchingRoom = getRoomCodeFromSocket(socket);
       if (!matchingRoom) return;
       if (messages[matchingRoom] === undefined) messages[matchingRoom] = [];
       const safeSender = String(sender || "Guest").slice(0, 60);
-      const safeData = String(data ?? "").slice(0, 2000);
-      messages[matchingRoom].push({ sender: safeSender, data: safeData, "socket-id-sender": socket.id });
+      const safeData = String(data ?? "").trim().slice(0, 2000);
+      if (!safeData) return;
+
+      const messageId = String(clientMessageId || "").trim().slice(0, 128)
+        || `${socket.id}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+
+      // Reject duplicate sends/replayed events for the same room/user/message.
+      const duplicate = messages[matchingRoom].some((item) => item.id === messageId && item["socket-id-sender"] === socket.id);
+      if (duplicate) return;
+
+      const stored = {
+        id: messageId,
+        sender: safeSender,
+        data: safeData,
+        timestamp: Date.now(),
+        "socket-id-sender": socket.id,
+      };
+      messages[matchingRoom].push(stored);
       connections[matchingRoom].forEach((elem) => {
-        io.to(elem).emit("chat-message", safeData, safeSender, socket.id);
+        io.to(elem).emit("chat-message", safeData, safeSender, socket.id, messageId, stored.timestamp);
       });
     });
 
@@ -265,6 +310,10 @@ export const connectToSocket = (server) => {
       }
       waitingRooms[room].delete(targetSocketId);
       const meeting = await getMeetingByCode(room);
+      if (!meeting || meeting.active === false || isRoomExpired(meeting)) {
+        waitingRooms[room].delete(targetSocketId);
+        return ack && ack({ ok: false, message: "This meeting is no longer available." });
+      }
       targetSocket.emit("waiting-room-approved", { roomCode: room });
       const res = admitSocketToRoom(io, targetSocket, {
         roomCode: room,

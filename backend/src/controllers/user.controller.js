@@ -4,6 +4,7 @@ import bcrypt from "bcrypt";
 import httpStatus from "http-status";
 import crypto from "crypto";
 import mongoose from "mongoose";
+import { isValidRoomCode } from "./guest.controller.js";
 
 
 const findUserByToken = (token) => {
@@ -115,8 +116,8 @@ const addToHistory = async (req, res) => {
         if (!user) {
             return res.status(httpStatus.UNAUTHORIZED).json({ message: "Invalid token" });
         }
-        if (!normalizedCode) {
-            return res.status(httpStatus.BAD_REQUEST).json({ message: "Meeting code is required" });
+        if (!isValidRoomCode(normalizedCode)) {
+            return res.status(httpStatus.BAD_REQUEST).json({ message: "Meeting code must be 3–64 letters, numbers, hyphens, or underscores." });
         }
 
         const ownerId = getOwnerId(user);

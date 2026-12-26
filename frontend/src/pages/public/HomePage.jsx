@@ -16,10 +16,10 @@ import SectionHeading from "../../components/public/SectionHeading";
 import {
   createInstantMeeting,
   extractMeetingCode,
-  setGuestSession,
   getMeetingInfo,
   joinMeetingAsGuest,
 } from "../../utils/guestMeeting";
+import { storeGuestRoomSession } from "../../utils/useGuestQuickStart";
 
 const features = [
   { icon: <VideocamOutlinedIcon />, title: "Browser video meetings", desc: "Join video calls directly in your browser—no downloads or plugins required." },
@@ -61,14 +61,7 @@ export default function HomePage() {
   );
 
   const goToRoom = (data, extra = {}) => {
-    const session = {
-      meetingCode: data.meetingCode,
-      guestToken: data.guestToken,
-      displayName: data.displayName,
-      role: data.role || "guest",
-      expiresAt: data.expiresAt,
-    };
-    setGuestSession(data.meetingCode, session);
+    const session = storeGuestRoomSession(data);
     navigate(`/${data.meetingCode}`, { state: { guestSession: session, ...extra } });
   };
 

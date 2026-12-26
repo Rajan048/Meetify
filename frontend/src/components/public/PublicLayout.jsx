@@ -4,7 +4,7 @@ import PublicNavbar from "./PublicNavbar";
 import PublicFooter from "./PublicFooter";
 import "../../styles/public.css";
 
-export default function PublicLayout() {
+export default function PublicLayout({ children }) {
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -24,7 +24,7 @@ export default function PublicLayout() {
     <div className="public-site">
       <PublicNavbar />
       <main className="public-main">
-        <Outlet />
+        {children || <Outlet />}
       </main>
       <PublicFooter />
     </div>

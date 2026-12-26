@@ -4,7 +4,7 @@ import { ThemeProvider } from "@mui/material/styles";
 import CssBaseline from "@mui/material/CssBaseline";
 import Authentication from "./pages/Authentication";
 import { AuthProvider } from "./contexts/AuthContext";
-import VideoMeet from "./pages/VideoMeet";
+import MeetingRoute from "./components/MeetingRoute";
 import HomeComponent from "./pages/Home";
 import History from "./pages/History";
 import { appTheme } from "./theme/muiTheme";
@@ -37,8 +37,8 @@ function App() {
             <Route path="/home" element={<HomeComponent />} />
             <Route path="/history" element={<History />} />
 
-            {/* Meeting rooms (keep dynamic route last among app routes) */}
-            <Route path="/:url" element={<VideoMeet />} />
+            {/* Meeting rooms: backend-validated before the meeting UI mounts */}
+            <Route path="/:url" element={<MeetingRoute />} />
 
             {/* Fallback for unknown multi-segment paths */}
             <Route element={<PublicLayout />}>
