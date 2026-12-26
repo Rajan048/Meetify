@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: meetify-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: MONGO_CONN
+        sync: false
+      - key: GUEST_CREDENTIAL_SECRET
+        generateValue: true
+      - key: CLIENT_ORIGIN
+        sync: false
+
+  - type: web
+    name: meetify-vfsr
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: build
+    envVars:
+      - key: REACT_APP_API_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://meetify-api.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html

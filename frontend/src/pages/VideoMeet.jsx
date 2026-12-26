@@ -7,6 +7,7 @@ import {
   clearGuestSession,
   joinMeetingAsGuest,
   isGuestSessionValid,
+  getMeetingInvitationUrl,
 } from "../utils/guestMeeting";
 import { Button, TextField } from "@mui/material";
 import MicIcon from "@mui/icons-material/Mic";
@@ -876,7 +877,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     }
   };
 
-  const inviteLink = `${window.location.origin}/${roomCode}`;
+  const inviteLink = getMeetingInvitationUrl(roomCode);
   const isHost = roomRole === "host";
 
   const toggleChat = () => {

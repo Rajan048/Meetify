@@ -1,5 +1,17 @@
-// Set REACT_APP_API_URL in frontend/.env for a deployed API (e.g. https://your-api.onrender.com).
-// Defaults to the local backend so `npm start` works with the server on port 8000.
-const server = process.env.REACT_APP_API_URL || "http://localhost:8000";
+// Build-time override for split frontend/backend deployments.
+// In production, default to same-origin when no override is provided.
+// This allows Render static + proxy configurations and reverse-proxy setups.
+const configuredServer = String(process.env.REACT_APP_API_URL || "").trim().replace(/\/$/, "");
+
+let server;
+if (configuredServer) {
+  server = configuredServer;
+} else if (typeof window !== "undefined" && window.location.protocol === "https:") {
+  server = window.location.origin;
+} else if (typeof window !== "undefined" && window.location.hostname !== "localhost") {
+  server = window.location.origin;
+} else {
+  server = "http://localhost:8000";
+}
 
 export default server;

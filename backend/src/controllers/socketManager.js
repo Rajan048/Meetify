@@ -135,13 +135,21 @@ const admitSocketToRoom = (io, socket, { roomCode, name, role, meeting }) => {
 };
 
 export const connectToSocket = (server) => {
+  const allowedOrigins = String(process.env.CLIENT_ORIGIN || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
   const io = new Server(server, {
     cors: {
-      origin: "*",
+      origin: allowedOrigins.length
+        ? (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin))
+        : true,
       methods: ["GET", "POST"],
       allowedHeaders: ["*"],
       credentials: true,
     },
+    transports: ["websocket", "polling"],
   });
 
   io.on("connection", (socket) => {

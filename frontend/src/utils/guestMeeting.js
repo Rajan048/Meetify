@@ -30,6 +30,16 @@ export const joinMeetingAsGuest = async (code, name, passcode = "") => {
 };
 
 // Accepts a room code, /code path, or full meeting invitation link.
+export const getMeetingInvitationUrl = (roomCode) => {
+  const code = String(roomCode || "").trim();
+  if (!code) return "";
+
+  const configuredOrigin = String(process.env.REACT_APP_APP_URL || "").trim().replace(/\/$/, "");
+  const origin = configuredOrigin || (typeof window !== "undefined" ? window.location.origin : "");
+  if (!origin) return `/${encodeURIComponent(code)}`;
+  return `${origin}/${encodeURIComponent(code)}`;
+};
+
 export const extractMeetingCode = (input) => {
   const raw = String(input || "").trim();
   if (!raw) return "";
