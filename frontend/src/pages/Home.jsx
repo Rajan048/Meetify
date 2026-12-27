@@ -4,22 +4,42 @@ import { Link, useNavigate } from "react-router-dom";
 import "../App.css";
 import { IconButton, TextField, Button, Stack, Typography, Box } from "@mui/material";
 import RestoreIcon from "@mui/icons-material/Restore";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import VideoCallOutlinedIcon from "@mui/icons-material/VideoCallOutlined";
 import { AuthContext } from "../contexts/AuthContext";
+import QuickStartModal, { QuickStartButton, useQuickStartControl } from "../components/public/QuickStartModal";
+import { getMeetingInfo } from "../utils/guestMeeting";
+import { normalizeMeetingInput } from "../utils/useGuestQuickStart";
 
 function HomeComponent() {
   const navigate = useNavigate();
   const [meetingCode, setMeetingCode] = useState("");
+  const [joinError, setJoinError] = useState("");
+  const { open: quickStartOpen, openModal: openQuickStart, closeModal: closeQuickStart } = useQuickStartControl();
   const { addToUserHistory, clearAuthenticatedSession, deleteAccount } = useContext(AuthContext);
 
   const handleJoinVideoCall = async () => {
-    if (!meetingCode.trim()) return;
+    const code = normalizeMeetingInput(meetingCode);
+    if (!code) {
+      setJoinError("Enter a valid meeting code or invitation link.");
+      return;
+    }
 
+    setJoinError("");
     try {
-      await addToUserHistory(meetingCode.trim());
-      navigate(`/${meetingCode.trim()}`);
+      await getMeetingInfo(code);
+      try {
+        await addToUserHistory(code);
+      } catch (err) {
+        console.error("History save failed", err);
+      }
+      navigate(`/${code}`);
     } catch (err) {
-      console.error("History save failed", err);
+      setJoinError(
+        err?.response?.status === 410
+          ? "This meeting has ended or expired. Ask the host to start a new one."
+          : "We could not find an active meeting with that code. Check the code and try again."
+      );
     }
   };
 
@@ -33,11 +53,38 @@ function HomeComponent() {
   return (
     <div className="home-root">
       <header className="home-nav">
-        <Link to="/home" aria-label="Meetify Dashboard" className="authenticated-brand-link">
-          <img src="/brand-light.svg" alt="Meetify" />
-        </Link>
+        <Stack className="home-nav-brand-actions" direction="row" alignItems="center" spacing={{ xs: 0.5, sm: 1.5 }}>
+          <Link to="/home" aria-label="Meetify Dashboard" className="authenticated-brand-link">
+            <img src="/brand-light.svg" alt="Meetify" />
+          </Link>
+          <Button
+            onClick={() => navigate("/")}
+            variant="outlined"
+            size="small"
+            startIcon={<ArrowBackIcon fontSize="small" />}
+            title="Return to the public Meetify website"
+            aria-label="Back to Website"
+            sx={{
+              color: "common.white",
+              borderColor: "rgba(255,255,255,0.28)",
+              minHeight: 40,
+              px: { xs: 1, sm: 1.5 },
+              whiteSpace: "nowrap",
+              textTransform: "none",
+              fontWeight: 600,
+              fontSize: { xs: "0.76rem", sm: "0.84rem" },
+              "&:hover": {
+                borderColor: "#93C5FD",
+                bgcolor: "rgba(37,99,235,0.14)",
+              },
+            }}
+          >
+            Back to Website
+          </Button>
+        </Stack>
 
-        <Stack direction="row" alignItems="center" spacing={{ xs: 0.5, sm: 1 }}>
+        <Stack className="home-nav-account-actions" direction="row" alignItems="center" spacing={{ xs: 0.5, sm: 1 }}>
+          <QuickStartButton dark onClick={openQuickStart} />
           <IconButton
             onClick={() => navigate("/history")}
             sx={{ color: "common.white", minWidth: 44, minHeight: 44 }}
@@ -132,17 +179,24 @@ function HomeComponent() {
             </Button>
           </div>
 
-          <Box sx={{ mt: 2 }}>
-            <Typography variant="caption" color="text.secondary">
-              Tip: press Enter after typing a code to join faster.
+          {joinError ? (
+            <Typography variant="body2" role="alert" sx={{ mt: 1, color: "error.main" }}>
+              {joinError}
             </Typography>
-          </Box>
+          ) : (
+            <Box sx={{ mt: 2 }}>
+              <Typography variant="caption" color="text.secondary">
+                Tip: press Enter after typing a code to join faster.
+              </Typography>
+            </Box>
+          )}
         </div>
 
         <div className="rightPanel">
           <img src="/preview-meeting.svg" alt="Video call illustration" />
         </div>
       </div>
+      <QuickStartModal open={quickStartOpen} onClose={closeQuickStart} />
     </div>
   );
 }

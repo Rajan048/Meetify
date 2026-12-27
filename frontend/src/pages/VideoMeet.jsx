@@ -26,13 +26,14 @@ import server from '../environment';
 
 const server_url = server;
 
-var connections = {};
-
 const peerConfigConnections = {
   iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
 };
 
 export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
+  const connectionsRef = useRef({});
+  const connections = connectionsRef.current;
+  const mediaInitPromiseRef = useRef(null);
   const { url } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -118,8 +119,6 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
 
   let [username, setUsername] = useState(guestSession?.displayName || "");
 
-  const videoRef = useRef([]);
-
   let [videos, setVideos] = useState([]);
 
   // TODO
@@ -129,26 +128,64 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
 
   const activeSpeakers = useAudioActivity(videos, audio && audioAvailable);
   const mediaSendersRef = useRef(new Map());
+  const peerStateRef = useRef(new Map());
+  const peerStreamsRef = useRef(new Map());
+  const pendingSignalsRef = useRef(new Map());
   const cameraTrackRef = useRef(null);
   const screenTrackRef = useRef(null);
   const previousCameraStateRef = useRef(false);
 
+  const closePeer = (peerId) => {
+    const pc = connections[peerId];
+    if (pc) {
+      try { pc.close(); } catch (e) { /* ignore */ }
+    }
+    delete connections[peerId];
+    peerStateRef.current.delete(peerId);
+    peerStreamsRef.current.delete(peerId);
+    pendingSignalsRef.current.delete(peerId);
+    for (const key of mediaSendersRef.current.keys()) {
+      if (key.startsWith(`${peerId}:`)) mediaSendersRef.current.delete(key);
+    }
+  };
+
+  const closeAllPeers = () => {
+    Object.keys(connections).forEach(closePeer);
+  };
+
+  const flushPendingIceCandidates = async (pc) => {
+    const pending = pc.pendingIceCandidates?.splice(0) || [];
+    for (const candidate of pending) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (err) {
+        console.log("Pending ICE candidate failed:", err);
+      }
+    }
+  };
+
   const renegotiatePeer = async (peerId) => {
     const pc = connections[peerId];
-    if (!pc || pc.signalingState === "closed" || !socketRef.current) return;
+    const state = peerStateRef.current.get(peerId);
+    if (!pc || pc.signalingState === "closed" || !socketRef.current || !state) return;
+    if (state.makingOffer || pc.signalingState !== "stable") return;
     try {
-      if (pc.signalingState === "have-local-offer" || pc.signalingState === "have-remote-offer") return;
+      state.makingOffer = true;
       const offer = await pc.createOffer({ iceRestart: false });
       await pc.setLocalDescription(offer);
       socketRef.current.emit("signal", peerId, JSON.stringify({ sdp: pc.localDescription }));
     } catch (err) {
       console.log("Re-negotiation failed:", err);
+    } finally {
+      state.makingOffer = false;
     }
   };
 
+  // Returns true only when a fallback addTrack requires a fresh offer.
+  // replaceTrack on an existing "sendrecv" transceiver never needs renegotiation.
   const replacePublishedTrack = async (peerId, kind, track) => {
     const pc = connections[peerId];
-    if (!pc) return;
+    if (!pc || pc.signalingState === "closed") return false;
     let sender = mediaSendersRef.current.get(`${peerId}:${kind}`);
     if (!sender) {
       sender = pc.getSenders().find((item) => item.track?.kind === kind);
@@ -158,30 +195,65 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
         await sender.replaceTrack(track);
         if (track) sender.track = track;
         mediaSendersRef.current.set(`${peerId}:${kind}`, sender);
-        return;
+        return false;
       } catch (err) {
         console.log("replaceTrack failed:", err);
       }
     }
     if (track) {
       try {
-        const transceiver = pc.getTransceivers().find((item) =>
-          item.receiver?.track?.kind === kind || item.sender?.track?.kind === kind
-        );
-        const added = transceiver?.sender
-          ? await transceiver.sender.replaceTrack(track).then(() => transceiver.sender)
-          : pc.addTrack(track, window.localStream || new MediaStream([track]));
+        const stream = window.localStream && window.localStream.getTracks().includes(track)
+          ? window.localStream
+          : new MediaStream([track]);
+        const added = pc.addTrack(track, stream);
         mediaSendersRef.current.set(`${peerId}:${kind}`, added);
+        return true;
       } catch (err) {
         console.log("addTrack failed:", err);
       }
+    }
+    return false;
+  };
+
+  // On an answerer, setRemoteDescription(offer) creates fresh transceivers for the
+  // offer's m-lines; pre-created unassociated transceivers are never negotiated.
+  // Attach the local camera/mic to the offer-associated senders before answering.
+  const syncTransceiverSenders = async (peerId) => {
+    const pc = connections[peerId];
+    if (!pc || pc.signalingState === "closed") return;
+    const cameraTrack = cameraTrackRef.current;
+    const audioTrack = window.localStream?.getAudioTracks()[0] || null;
+    for (const transceiver of pc.getTransceivers()) {
+      if (transceiver.mid === null || transceiver.direction === "inactive") continue;
+      const kind = transceiver.receiver?.track?.kind || transceiver.sender?.track?.kind;
+      if (kind !== "video" && kind !== "audio") continue;
+      // Chrome creates transceivers for remote m-lines as "recvonly"; enable
+      // sending on them so the answer negotiates sendrecv in both directions.
+      if (transceiver.direction === "recvonly") {
+        transceiver.direction = "sendrecv";
+      }
+      const track = kind === "video" ? cameraTrack : audioTrack;
+      if (track && track.readyState === "live" && transceiver.sender.track !== track) {
+        try {
+          await transceiver.sender.replaceTrack(track);
+        } catch (err) {
+          console.log("replaceTrack failed:", err);
+        }
+      }
+      mediaSendersRef.current.set(`${peerId}:${kind}`, transceiver.sender);
     }
   };
 
   const publishTrackToPeers = async (kind, track) => {
     await Promise.all(Object.keys(connections).filter((id) => id !== socketIdRef.current).map(async (peerId) => {
-      await replacePublishedTrack(peerId, kind, track);
-      await renegotiatePeer(peerId);
+      const needsOffer = await replacePublishedTrack(peerId, kind, track);
+      if (!needsOffer) return;
+      const state = peerStateRef.current.get(peerId);
+      if (state && !state.polite) {
+        renegotiatePeer(peerId);
+      } else {
+        socketRef.current?.emit("signal", peerId, JSON.stringify({ renegotiate: true }));
+      }
     }));
   };
 
@@ -212,8 +284,16 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
         }
       }
     };
-    initializeMedia();
-    return () => { cancelled = true; };
+    mediaInitPromiseRef.current = initializeMedia();
+    return () => {
+      cancelled = true;
+      mediaInitPromiseRef.current = null;
+      stopLocalMedia();
+      try { screenTrackRef.current?.stop(); } catch { /* ignore */ }
+      closeAllPeers();
+      socketRef.current?.disconnect();
+      socketRef.current = null;
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -319,7 +399,10 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     window.localStream.getAudioTracks().forEach((track) => { track.enabled = !!audio; });
   }, [video, audio, askForUsername]);
 
-  let getMedia = () => {
+  let getMedia = async () => {
+    if (mediaInitPromiseRef.current) {
+      await mediaInitPromiseRef.current;
+    }
     const cameraTrack = cameraTrackRef.current;
     if (cameraTrack && cameraTrack.readyState === "live") {
       cameraTrack.enabled = !!(video && videoAvailable);
@@ -356,7 +439,10 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
       });
     }
 
-    publishTrackToPeers("video", cameraTrack && cameraTrack.enabled ? cameraTrack : null);
+    // While presenting, the video sender carries the screen track, not the camera.
+    if (!screen) {
+      publishTrackToPeers("video", cameraTrack && cameraTrack.enabled ? cameraTrack : null);
+    }
     publishTrackToPeers("audio", audioTrack && audioTrack.enabled ? audioTrack : null);
   };
 
@@ -406,7 +492,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     if (nativeStop) setRoomNotice("");
   };
 
-  let gotMessageFromServer = (fromId, message) => {
+  let gotMessageFromServer = async (fromId, message) => {
     let signal;
     try {
       signal = typeof message === "string" ? JSON.parse(message) : message;
@@ -417,40 +503,72 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
 
     if (fromId === socketIdRef.current) return;
     const pc = connections[fromId];
-    if (!pc || pc.signalingState === "closed") return;
+    const state = peerStateRef.current.get(fromId);
+    if (!pc || pc.signalingState === "closed" || !state) {
+      // A signal can arrive before the peer's user-joined setup finishes.
+      const queue = pendingSignalsRef.current.get(fromId) || [];
+      queue.push({ sdp: signal.sdp, ice: signal.ice, renegotiate: signal.renegotiate });
+      pendingSignalsRef.current.set(fromId, queue);
+      return;
+    }
+
+    if (state.ignoreOffer && pc.signalingState === "stable") {
+      state.ignoreOffer = false;
+    }
+
+    if (signal.renegotiate && !state.polite) {
+      renegotiatePeer(fromId);
+      return;
+    }
+
+    if (state.ignoreOffer && signal.ice) return;
 
     if (signal.sdp) {
-      pc.setRemoteDescription(new RTCSessionDescription(signal.sdp))
-        .then(async () => {
-          if (signal.sdp.type === "offer") {
-            const answer = await pc.createAnswer();
-            await pc.setLocalDescription(answer);
-            socketRef.current?.emit(
-              "signal",
-              fromId,
-              JSON.stringify({ sdp: pc.localDescription })
-            );
-          }
-        })
-        .catch((error) => console.log("Remote SDP failed:", error));
+      const description = new RTCSessionDescription(signal.sdp);
+      try {
+        // Perfect-negotiation collision handling: the impolite peer's offer wins,
+        // the polite peer rolls back its local offer and accepts the remote one.
+        const offerCollision = description.type === "offer"
+          && (state.makingOffer || pc.signalingState !== "stable");
+        state.ignoreOffer = !state.polite && offerCollision;
+        if (state.ignoreOffer) return;
+
+        if (offerCollision) {
+          await pc.setLocalDescription({ type: "rollback" });
+        }
+        state.isSettingRemoteAnswerPending = description.type === "answer";
+        await pc.setRemoteDescription(description);
+        state.isSettingRemoteAnswerPending = false;
+        await flushPendingIceCandidates(pc);
+
+        if (description.type === "offer") {
+          await syncTransceiverSenders(fromId);
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socketRef.current?.emit(
+            "signal",
+            fromId,
+            JSON.stringify({ sdp: pc.localDescription })
+          );
+        }
+      } catch (error) {
+        state.isSettingRemoteAnswerPending = false;
+        console.log("Remote SDP failed:", error);
+      }
+      return;
     }
 
     if (signal.ice) {
-      if (pc.remoteDescription) {
-        pc.addIceCandidate(new RTCIceCandidate(signal.ice))
-          .catch((error) => console.log("ICE candidate failed:", error));
+      if (pc.remoteDescription && !state.isSettingRemoteAnswerPending) {
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(signal.ice));
+        } catch (error) {
+          console.log("ICE candidate failed:", error);
+        }
       } else {
         pc.pendingIceCandidates = pc.pendingIceCandidates || [];
         pc.pendingIceCandidates.push(signal.ice);
       }
-    }
-
-    if (pc.remoteDescription && pc.pendingIceCandidates?.length) {
-      const pending = pc.pendingIceCandidates.splice(0);
-      pending.forEach((candidate) => {
-        pc.addIceCandidate(new RTCIceCandidate(candidate))
-          .catch((error) => console.log("Pending ICE candidate failed:", error));
-      });
     }
   };
 
@@ -475,10 +593,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     setConnectionStatus("connecting");
     if (socketRef.current) socketRef.current.disconnect();
 
-    Object.values(connections).forEach((pc) => {
-      try { pc.close(); } catch (e) { }
-    });
-    connections = {};
+    closeAllPeers();
 
     // Removal/end/decline events return users to the correct application area,
     // never to the logout/auth cleanup path.
@@ -492,7 +607,12 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
 
     socketRef.current.on("signal", gotMessageFromServer);
 
-    socketRef.current.on("disconnect", () => setConnectionStatus("connecting"));
+    socketRef.current.on("disconnect", () => {
+      setConnectionStatus("connecting");
+      socketIdRef.current = null;
+      closeAllPeers();
+      setVideos([]);
+    });
 
     socketRef.current.on("connect", () => {
       setConnectionStatus("connected");
@@ -615,132 +735,149 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     socketRef.current.on("chat-message", addMessage);
 
     socketRef.current.on("user-left", (id) => {
+      closePeer(id);
       setVideos((videos) => videos.filter((video) => video.socketId !== id));
+      setRoomParticipants((participants) => participants.filter((p) => p.socketId !== id));
     });
 
-      socketRef.current.on("user-joined", (id, clients) => {
-        clients.forEach(async (socketListId) => {
-          if (socketListId === socketIdRef.current) return;
-          if (connections[socketListId]) return;
+    socketRef.current.on("user-joined", async (id, clients) => {
+      for (const socketListId of (clients || [])) {
+        if (socketListId === socketIdRef.current) continue;
+        if (connections[socketListId] && connections[socketListId].signalingState !== "closed") continue;
 
-          const pc = new RTCPeerConnection(peerConfigConnections);
-          connections[socketListId] = pc;
+        const pc = new RTCPeerConnection(peerConfigConnections);
+        // Deterministic role: the smaller socket id offers, the larger one answers.
+        // Both sides create transceivers so neither rejects the other's SDP.
+        const isOfferer = String(socketIdRef.current || "") < String(socketListId || "");
+        peerStateRef.current.set(socketListId, {
+          polite: !isOfferer,
+          makingOffer: false,
+          ignoreOffer: false,
+          isSettingRemoteAnswerPending: false,
+        });
+        connections[socketListId] = pc;
+        pc.pendingIceCandidates = [];
 
-          pc.onicecandidate = (event) => {
-            if (event.candidate && socketRef.current) {
-              socketRef.current.emit(
-                "signal",
-                socketListId,
-                JSON.stringify({ ice: event.candidate })
-              );
-            }
-          };
+        pc.onicecandidate = (event) => {
+          if (event.candidate && socketRef.current) {
+            socketRef.current.emit(
+              "signal",
+              socketListId,
+              JSON.stringify({ ice: event.candidate })
+            );
+          }
+        };
 
-          const remoteStreams = new Map();
-          pc.ontrack = (event) => {
-            const track = event.track;
-            if (!track) return;
+        pc.ontrack = (event) => {
+          const track = event.track;
+          if (!track) return;
 
-            let stream = event.streams?.[0] || remoteStreams.get("participant") || new MediaStream();
-            if (event.streams?.[0]) {
-              stream = event.streams[0];
-            }
-            remoteStreams.set("participant", stream);
+          // Keep one stable MediaStream per peer so audio and video tracks never
+          // overwrite each other when ontrack fires separately for each m-line.
+          let stream = peerStreamsRef.current.get(socketListId);
+          if (!stream) {
+            stream = event.streams?.[0] || new MediaStream();
+            peerStreamsRef.current.set(socketListId, stream);
+          } else {
+            event.streams?.[0]?.getTracks().forEach((sdpTrack) => {
+              if (!stream.getTracks().some((existing) => existing.id === sdpTrack.id)) {
+                stream.addTrack(sdpTrack);
+              }
+            });
+          }
+          if (!stream.getTracks().some((existing) => existing.id === track.id)) {
+            stream.addTrack(track);
+          }
 
-            if (!stream.getTracks().includes(track)) {
-              stream.addTrack(track);
-            }
-
+          const syncTrackState = () => {
+            const videoTrack = stream.getVideoTracks()[0];
+            const audioTrack = stream.getAudioTracks()[0];
+            const videoLive = !!(videoTrack && videoTrack.readyState === "live" && !videoTrack.muted);
+            const audioLive = !!(audioTrack && audioTrack.readyState === "live" && !audioTrack.muted);
+            setVideos((items) => items.map((item) => item.socketId === socketListId
+              ? { ...item, stream, videoEnabled: videoLive, audioEnabled: audioLive }
+              : item));
             if (track.kind === "video") {
-              track.onmute = () => {
-                setVideos((items) => items.map((item) =>
-                  item.socketId === socketListId ? { ...item, videoEnabled: false } : item
-                ).filter(Boolean));
-              };
-              track.onunmute = () => {
-                setVideos((items) => items.map((item) =>
-                  item.socketId === socketListId ? { ...item, videoEnabled: true } : item
-                ).filter(Boolean));
-              };
-              track.onended = () => {
-                setRoomParticipants((participants) => participants.map((participant) =>
-                  participant.socketId === socketListId ? { ...participant, video: false } : participant
-                ));
-              };
-
               setRoomParticipants((participants) => participants.map((participant) =>
-                participant.socketId === socketListId
-                  ? { ...participant, video: track.readyState === "live" && track.enabled }
-                  : participant
+                participant.socketId === socketListId ? { ...participant, video: videoLive } : participant
               ));
             }
-
-            setVideos((items) => {
-              const existing = items.find((item) => item.socketId === socketListId);
-              let updated;
-              if (existing) {
-                updated = items.map((item) =>
-                  item.socketId === socketListId
-                    ? { ...item, stream: stream, autoplay: true, playsinline: true }
-                    : item
-                );
-              } else {
-                updated = [...items, {
-                  socketId: socketListId,
-                  stream,
-                  autoplay: true,
-                  playsinline: true,
-                  videoEnabled: track.kind === "video" ? track.readyState === "live" && track.enabled : true,
-                  audioEnabled: track.kind === "audio" ? track.readyState === "live" && track.enabled : true,
-                  screenSharing: false,
-                }];
-              }
-              videoRef.current = updated;
-              return updated;
-            });
-
-            if (track.kind === "video") {
-              requestAnimationFrame(() => {
-                const element = document.querySelector(`[data-socket="${socketListId}"]`);
-                if (element && element.srcObject !== stream) {
-                  element.srcObject = stream;
-                  element.play?.().catch(() => {});
-                }
-              });
-            }
           };
 
-          const cameraTrack = cameraTrackRef.current;
-          const videoTransceiver = pc.addTransceiver("video", {
-            direction: cameraTrack && cameraTrack.readyState === "live" ? "sendrecv" : "recvonly",
-            streams: cameraTrack?.enabled && window.localStream
-              ? [window.localStream]
-              : undefined,
-          });
-          if (cameraTrack && cameraTrack.readyState === "live" && cameraTrack.enabled) {
-            await videoTransceiver.sender.replaceTrack(cameraTrack);
-            mediaSendersRef.current.set(`${socketListId}:video`, videoTransceiver.sender);
-          } else {
-            mediaSendersRef.current.set(`${socketListId}:video`, videoTransceiver.sender);
+          if (track.kind === "video") {
+            track.onmute = syncTrackState;
+            track.onunmute = syncTrackState;
+            track.onended = syncTrackState;
           }
 
-          const audioTrack = window.localStream?.getAudioTracks()[0];
-          const audioTransceiver = pc.addTransceiver("audio", {
-            direction: audioTrack && audioTrack.readyState === "live" ? "sendrecv" : "recvonly",
-            streams: audioTrack?.enabled && window.localStream
-              ? [window.localStream]
-              : undefined,
+          setVideos((items) => {
+            const videoTrack = stream.getVideoTracks()[0];
+            const audioTrack = stream.getAudioTracks()[0];
+            const entry = {
+              socketId: socketListId,
+              stream,
+              autoplay: true,
+              playsinline: true,
+              videoEnabled: !!(videoTrack && videoTrack.readyState === "live" && !videoTrack.muted),
+              audioEnabled: !!(audioTrack && audioTrack.readyState === "live" && !audioTrack.muted),
+              screenSharing: false,
+            };
+            const existing = items.find((item) => item.socketId === socketListId);
+            return existing
+              ? items.map((item) => item.socketId === socketListId ? { ...item, ...entry } : item)
+              : [...items, entry];
           });
-          if (audioTrack && audioTrack.readyState === "live" && audioTrack.enabled) {
-            await audioTransceiver.sender.replaceTrack(audioTrack);
+
+          requestAnimationFrame(() => {
+            const element = document.querySelector(`[data-socket="${socketListId}"]`);
+            if (element && element.srcObject !== stream) {
+              element.srcObject = stream;
+              element.play?.().catch(() => {});
+            }
+          });
+        };
+
+        try {
+          if (isOfferer) {
+            const localStream = window.localStream;
+            const streamOptions = localStream ? { streams: [localStream] } : {};
+
+            // The offerer creates "sendrecv" transceivers so both directions are
+            // negotiated up front; later camera toggles use replaceTrack() with
+            // no renegotiation. The answerer attaches its tracks to the
+            // transceivers created by setRemoteDescription(offer) instead.
+            const videoTransceiver = pc.addTransceiver("video", {
+              direction: "sendrecv",
+              ...streamOptions,
+            });
+            const cameraTrack = cameraTrackRef.current;
+            if (cameraTrack && cameraTrack.readyState === "live") {
+              await videoTransceiver.sender.replaceTrack(cameraTrack);
+            }
+            mediaSendersRef.current.set(`${socketListId}:video`, videoTransceiver.sender);
+
+            const audioTransceiver = pc.addTransceiver("audio", {
+              direction: "sendrecv",
+              ...streamOptions,
+            });
+            const audioTrack = localStream?.getAudioTracks()[0] || null;
+            if (audioTrack && audioTrack.readyState === "live") {
+              await audioTransceiver.sender.replaceTrack(audioTrack);
+            }
             mediaSendersRef.current.set(`${socketListId}:audio`, audioTransceiver.sender);
-          } else {
-            mediaSendersRef.current.set(`${socketListId}:audio`, audioTransceiver.sender);
+
+            renegotiatePeer(socketListId);
           }
 
-          renegotiatePeer(socketListId);
-        });
-      });
+          const queued = pendingSignalsRef.current.get(socketListId)?.splice(0) || [];
+          for (const signal of queued) {
+            await gotMessageFromServer(socketListId, JSON.stringify(signal));
+          }
+        } catch (err) {
+          console.log("Peer setup failed:", err);
+        }
+      }
+    });
   };
 
 
@@ -759,11 +896,13 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
         cameraTrack.enabled = next && videoAvailable;
         setVideoState(cameraTrack.enabled);
         previousCameraStateRef.current = cameraTrack.enabled;
-        publishTrackToPeers("video", cameraTrack.enabled ? cameraTrack : null);
+        if (!screen) {
+          publishTrackToPeers("video", cameraTrack.enabled ? cameraTrack : null);
+        }
       }
     } else if (next && videoAvailable) {
       navigator.mediaDevices?.getUserMedia({ video: true, audio: false })
-        .then((stream) => {
+        .then(async (stream) => {
           const track = stream.getVideoTracks()[0];
           if (!track) return;
           cameraTrackRef.current = track;
@@ -771,19 +910,29 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
           previousCameraStateRef.current = true;
           setVideoAvailable(true);
           setVideoState(true);
-          if (window.localStream) window.localStream.addTrack(track);
-          if (localVideoref.current) localVideoref.current.srcObject = window.localStream;
-          publishTrackToPeers("video", track);
+          const existingAudio = window.localStream?.getAudioTracks() || [];
+          window.localStream = new MediaStream([track, ...existingAudio]);
+          if (localVideoref.current) {
+            localVideoref.current.srcObject = window.localStream;
+            localVideoref.current.play?.().catch(() => {});
+          }
+          if (!screen) await publishTrackToPeers("video", track);
+          socketRef.current?.emit("media-status", {
+            videoEnabled: true,
+            audioEnabled: !!(existingAudio[0] && existingAudio[0].enabled),
+            screenSharing: !!screen,
+          });
         })
         .catch(() => {
           setVideoAvailable(false);
           setVideoState(false);
           previousCameraStateRef.current = false;
+          setRoomJoinError("Camera unavailable or permission denied. You can still join with audio only.");
         });
     }
     const audioTrack = window.localStream?.getAudioTracks()[0];
     socketRef.current?.emit("media-status", {
-      videoEnabled: !!(cameraTrack ? cameraTrack.enabled : next && videoAvailable),
+      videoEnabled: !!(cameraTrack && cameraTrack.enabled),
       audioEnabled: !!(audioTrack && audioTrack.enabled),
       screenSharing: !!screen,
     });
@@ -829,10 +978,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     try {
       screenTrackRef.current?.stop();
     } catch (e) { }
-    Object.values(connections).forEach((pc) => {
-      try { pc.close(); } catch (e) { }
-    });
-    connections = {};
+    closeAllPeers();
     if (socketRef.current) socketRef.current.disconnect();
     clearGuestSession(roomCode);
     navigateAfterMeeting();
@@ -979,10 +1125,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
         window.localStream?.getTracks().forEach((track) => track.stop());
         cameraTrackRef.current?.stop?.();
         screenTrackRef.current?.stop?.();
-        Object.values(connections).forEach((pc) => {
-          try { pc.close(); } catch (e) { }
-        });
-        connections = {};
+        closeAllPeers();
       } catch (e) { }
       clearGuestSession(roomCode);
       if (socketRef.current) socketRef.current.disconnect();
@@ -1113,7 +1256,8 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
                       previousCameraStateRef.current = true;
                       setVideoAvailable(true);
                       setVideoState(true);
-                      if (window.localStream) window.localStream.addTrack(track);
+                      const existingAudio = window.localStream?.getAudioTracks() || [];
+                      window.localStream = new MediaStream([track, ...existingAudio]);
                       if (localVideoref.current) {
                         localVideoref.current.srcObject = window.localStream;
                         localVideoref.current.play().catch(() => {});
@@ -1121,6 +1265,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
                     } catch {
                       setVideoAvailable(false);
                       setVideoState(false);
+                      setRoomJoinError("Camera unavailable or permission denied. You can still join with audio only.");
                     }
                   } else {
                     setVideoState((enabled) => {

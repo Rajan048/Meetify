@@ -1,13 +1,11 @@
-import React, { useCallback, useContext, useEffect, useState } from "react";
+import React, { useContext, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import AccountCircleOutlinedIcon from "@mui/icons-material/AccountCircleOutlined";
 import { AuthContext } from "../../contexts/AuthContext";
 import MenuIcon from "@mui/icons-material/Menu";
 import CloseIcon from "@mui/icons-material/Close";
-import VideocamOutlinedIcon from "@mui/icons-material/VideocamOutlined";
 import BrandLink from "./BrandLink";
-import QuickStartModal from "./QuickStartModal";
-import { QUICK_START_EVENT } from "./MeetingStatusPage";
+import QuickStartModal, { QuickStartButton, useQuickStartControl } from "./QuickStartModal";
 
 const navItems = [
   { label: "Home", to: "/" },
@@ -19,8 +17,8 @@ const navItems = [
 
 export default function PublicNavbar() {
   const [open, setOpen] = useState(false);
-  const [promptOpen, setPromptOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const { open: promptOpen, openModal, closeModal: closePrompt } = useQuickStartControl();
   const { isAuthenticated, clearAuthenticatedSession } = useContext(AuthContext);
   const navigate = useNavigate();
   const links = isAuthenticated
@@ -34,17 +32,7 @@ export default function PublicNavbar() {
     close();
     navigate("/", { replace: true });
   };
-  const closePrompt = useCallback(() => setPromptOpen(false), []);
   const isHome = (to) => to === "/";
-
-  useEffect(() => {
-    const openQuickStart = () => {
-      close();
-      setPromptOpen(true);
-    };
-    window.addEventListener(QUICK_START_EVENT, openQuickStart);
-    return () => window.removeEventListener(QUICK_START_EVENT, openQuickStart);
-  }, []);
 
   return (
     <nav className="public-nav">
@@ -67,14 +55,7 @@ export default function PublicNavbar() {
 
         <div className="public-nav-actions">
           {!isAuthenticated ? <Link to="/auth" className="public-nav-login">Log in</Link> : null}
-          <button
-            type="button"
-            className="public-nav-quickstart"
-            onClick={() => setPromptOpen(true)}
-          >
-            <VideocamOutlinedIcon fontSize="small" />
-            <span>Quick Start</span>
-          </button>
+          <QuickStartButton onClick={openModal} />
           {!isAuthenticated ? (
             <Link to="/auth" className="public-nav-cta">Get Started</Link>
           ) : (
@@ -127,14 +108,7 @@ export default function PublicNavbar() {
           ))}
         </ul>
         <div className="public-mobile-actions">
-          <button
-            type="button"
-            className="public-nav-quickstart"
-            onClick={() => { close(); setPromptOpen(true); }}
-          >
-            <VideocamOutlinedIcon fontSize="small" />
-            <span>Quick Start</span>
-          </button>
+          <QuickStartButton onClick={() => { close(); openModal(); }} />
           {!isAuthenticated ? (
             <>
               <Link to="/auth" className="public-nav-login" onClick={close}>Log in</Link>

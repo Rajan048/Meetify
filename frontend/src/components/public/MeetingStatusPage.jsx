@@ -3,12 +3,9 @@ import CircularProgress from "@mui/material/CircularProgress";
 import PublicLayout from "./PublicLayout";
 import PrimaryButton from "./PrimaryButton";
 import SecondaryButton from "./SecondaryButton";
+import { requestQuickStart } from "../../utils/quickStartEvent";
 
-export const QUICK_START_EVENT = "meetify:quick-start";
-
-export const requestQuickStart = () => {
-  window.dispatchEvent(new CustomEvent(QUICK_START_EVENT));
-};
+export { QUICK_START_EVENT, requestQuickStart } from "../../utils/quickStartEvent";
 
 export function MeetingLoading() {
   return (

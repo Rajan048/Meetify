@@ -291,6 +291,25 @@
   box-shadow: var(--meetify-shadow);
 }
 
+@media (max-width: 600px) {
+  .home-nav {
+    flex-wrap: wrap;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    row-gap: 4px;
+  }
+
+  .home-nav-brand-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .home-nav-account-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 @media (max-width: 900px) {
   .meetContainer {
     flex-direction: column;
