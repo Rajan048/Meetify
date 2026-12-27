@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useContext, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import VideocamOutlinedIcon from "@mui/icons-material/VideocamOutlined";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
@@ -20,6 +20,7 @@ import {
   joinMeetingAsGuest,
 } from "../../utils/guestMeeting";
 import { storeGuestRoomSession } from "../../utils/useGuestQuickStart";
+import { AuthContext } from "../../contexts/AuthContext";
 
 const features = [
   { icon: <VideocamOutlinedIcon />, title: "Browser video meetings", desc: "Join video calls directly in your browser—no downloads or plugins required." },
@@ -38,6 +39,10 @@ const steps = [
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const { isAuthenticated } = useContext(AuthContext);
+  // AuthContext resolves synchronously from localStorage on the first render,
+  // so show registration UI only when definitively logged out (no flash).
+  const showRegistration = isAuthenticated === false;
   const [startName, setStartName] = useState("");
   const [startPasscode, setStartPasscode] = useState("");
   const [waitingRoomEnabled, setWaitingRoomEnabled] = useState(false);
@@ -139,7 +144,9 @@ export default function HomePage() {
             </h1>
             <p className="lead">
               Meetify brings crisp video, real-time chat, and easy screen sharing into one clean workspace.
-              Start an instant meeting as a guest, join with a code, or create an account for a personalized experience.
+              {showRegistration
+                ? " Start an instant meeting as a guest, join with a code, or create an account for a personalized experience."
+                : " Start an instant meeting, join with a code, or open your dashboard to revisit recent rooms."}
             </p>
 
             <div className="hero-trust">
@@ -161,7 +168,11 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="hero-quickstart" id="quick-start" aria-label="Quick start options">
+        <div
+          className={"hero-quickstart" + (showRegistration ? "" : " quickstart-two-up")}
+          id="quick-start"
+          aria-label="Quick start options"
+        >
           {/* Option 1: Start Instant Meeting */}
           <div className="quickstart-card quickstart-primary">
             <div className="quickstart-head">
@@ -283,34 +294,36 @@ export default function HomePage() {
             </form>
           </div>
 
-          {/* Option 3: Get Started (registered account) */}
-          <div className="quickstart-card quickstart-account">
-            <div className="quickstart-head">
-              <span className="quickstart-icon"><PersonOutlineIcon fontSize="small" /></span>
-              <div>
-                <h2 className="quickstart-title">Get Started</h2>
-                <p className="quickstart-sub">Create an account for a personalized experience.</p>
+          {/* Option 3: Get Started (registered account) — only for logged-out visitors */}
+          {showRegistration ? (
+            <div className="quickstart-card quickstart-account">
+              <div className="quickstart-head">
+                <span className="quickstart-icon"><PersonOutlineIcon fontSize="small" /></span>
+                <div>
+                  <h2 className="quickstart-title">Get Started</h2>
+                  <p className="quickstart-sub">Create an account for a personalized experience.</p>
+                </div>
               </div>
-            </div>
-            <div className="quickstart-form">
-              <p className="quickstart-desc">
-                Keep your meetings in one place with a registered account.
-              </p>
-              <ul className="qs-benefits">
-                <li><CheckCircleIcon fontSize="small" /><span>Save your meeting history</span></li>
-                <li><CheckCircleIcon fontSize="small" /><span>Revisit recent rooms from your dashboard</span></li>
-              </ul>
-              <div className="qs-bottom">
-                <p className="qs-signin">
-                  Already registered? <Link to="/auth" className="hero-account-link">Log in</Link>.
+              <div className="quickstart-form">
+                <p className="quickstart-desc">
+                  Keep your meetings in one place with a registered account.
                 </p>
-                <Link to="/auth" className="btn-primary qs-submit">
-                  <PersonOutlineIcon fontSize="small" />
-                  Create an account
-                </Link>
+                <ul className="qs-benefits">
+                  <li><CheckCircleIcon fontSize="small" /><span>Save your meeting history</span></li>
+                  <li><CheckCircleIcon fontSize="small" /><span>Revisit recent rooms from your dashboard</span></li>
+                </ul>
+                <div className="qs-bottom">
+                  <p className="qs-signin">
+                    Already registered? <Link to="/auth" className="hero-account-link">Log in</Link>.
+                  </p>
+                  <Link to="/auth" className="btn-primary qs-submit">
+                    <PersonOutlineIcon fontSize="small" />
+                    Create an account
+                  </Link>
+                </div>
               </div>
             </div>
-          </div>
+          ) : null}
         </div>
       </section>
 
@@ -395,9 +408,17 @@ export default function HomePage() {
       <section className="cta-band">
         <div className="cta-band-inner">
           <h2>Ready to make meetings feel easier?</h2>
-          <p>Start an instant meeting now, or create a free account for a personalized Meetify dashboard.</p>
+          <p>
+            {showRegistration
+              ? "Start an instant meeting now, or create a free account for a personalized Meetify dashboard."
+              : "Start an instant meeting now, or open your dashboard to revisit recent meetings."}
+          </p>
           <div className="cta-band-actions">
-            <PrimaryButton to="/auth">Create Free Account</PrimaryButton>
+            {showRegistration ? (
+              <PrimaryButton to="/auth">Create Free Account</PrimaryButton>
+            ) : (
+              <PrimaryButton to="/home">Go to Dashboard</PrimaryButton>
+            )}
             <SecondaryButton to="/contact" className="on-dark">Talk to Us</SecondaryButton>
           </div>
         </div>
