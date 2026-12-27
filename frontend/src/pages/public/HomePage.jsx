@@ -21,6 +21,7 @@ import {
 } from "../../utils/guestMeeting";
 import { storeGuestRoomSession } from "../../utils/useGuestQuickStart";
 import { AuthContext } from "../../contexts/AuthContext";
+import MeetingNotice from "../../components/MeetingNotice";
 
 const features = [
   { icon: <VideocamOutlinedIcon />, title: "Browser video meetings", desc: "Join video calls directly in your browser—no downloads or plugins required." },
@@ -135,6 +136,7 @@ export default function HomePage() {
 
   return (
     <>
+      <MeetingNotice />
       <section className="hero">
         <div className="hero-inner">
           <div className="hero-copy">

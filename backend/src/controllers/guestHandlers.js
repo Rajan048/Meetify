@@ -2,7 +2,6 @@ import httpStatus from "http-status";
 import {
   createGuestMeeting,
   getMeetingByCode,
-  isRoomExpired,
   isValidName,
   isValidPasscode,
   isValidRoomCode,
@@ -12,7 +11,9 @@ import {
   safeCompareHex,
   issueGuestCredential,
   isGuestRemoved,
+  getMeetingUnavailableReason,
 } from "./guest.controller.js";
+import { endMeetingForEveryone } from "./socketManager.js";
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_REQUESTS = 40;
 const hits = new Map();
@@ -81,11 +82,9 @@ export const getGuestMeetingHandler = async (req, res) => {
     if (!meeting) {
       return res.status(httpStatus.NOT_FOUND).json({ message: "Meeting not found." });
     }
-    if (meeting.active === false) {
-      return res.status(httpStatus.GONE).json({ message: "This meeting has ended." });
-    }
-    if (isRoomExpired(meeting)) {
-      return res.status(httpStatus.GONE).json({ message: "This meeting has expired." });
+    const unavailable = getMeetingUnavailableReason(meeting);
+    if (unavailable) {
+      return res.status(httpStatus.GONE).json({ message: unavailable });
     }
     // Return only non-sensitive join metadata; never hashes, tokens, or owner details.
     return res.status(httpStatus.OK).json({
@@ -120,11 +119,9 @@ export const joinGuestMeetingHandler = async (req, res) => {
     if (!meeting) {
       return res.status(httpStatus.NOT_FOUND).json({ message: "Meeting not found." });
     }
-    if (meeting.active === false) {
-      return res.status(httpStatus.GONE).json({ message: "This meeting has ended." });
-    }
-    if (isRoomExpired(meeting)) {
-      return res.status(httpStatus.GONE).json({ message: "This meeting has expired." });
+    const unavailable = getMeetingUnavailableReason(meeting);
+    if (unavailable) {
+      return res.status(httpStatus.GONE).json({ message: unavailable });
     }
     if (isGuestRemoved(meeting, name)) {
       return res.status(httpStatus.FORBIDDEN).json({ message: "The host has removed you from this meeting." });
@@ -155,5 +152,32 @@ export const joinGuestMeetingHandler = async (req, res) => {
   } catch (e) {
     console.error("joinGuestMeeting error", e);
     return res.status(httpStatus.INTERNAL_SERVER_ERROR).json({ message: "Could not join meeting." });
+  }
+};
+
+// Backend-authoritative host termination; broadcasts to all sockets in the room.
+export const endGuestMeetingHandler = async (req, res) => {
+  try {
+    const code = normalizeRoomCode(req.params.code);
+    if (!isValidRoomCode(code)) {
+      return res.status(httpStatus.BAD_REQUEST).json({ message: "Invalid meeting code." });
+    }
+    const guestToken = String(
+      req.body?.guestToken || req.headers["x-guest-token"] || ""
+    ).trim();
+    const result = await endMeetingForEveryone({ roomCode: code, guestToken });
+    if (!result.ok) {
+      if (result.status === 404) return res.status(httpStatus.NOT_FOUND).json({ message: result.message });
+      if (result.status === 403) return res.status(httpStatus.FORBIDDEN).json({ message: result.message });
+      return res.status(httpStatus.BAD_REQUEST).json({ message: result.message });
+    }
+    return res.status(httpStatus.OK).json({
+      ok: true,
+      meetingCode: code,
+      message: "The host has ended this meeting.",
+    });
+  } catch (e) {
+    console.error("endGuestMeeting error", e);
+    return res.status(httpStatus.INTERNAL_SERVER_ERROR).json({ message: "Could not end meeting." });
   }
 };

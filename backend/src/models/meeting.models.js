@@ -48,6 +48,10 @@ const meetingSchema = new Schema({
     type: Boolean,
     default: true,
   },
+  endedAt: {
+    type: Date,
+    default: null,
+  },
   expiresAt: {
     type: Date,
     default: null,

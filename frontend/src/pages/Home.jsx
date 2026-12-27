@@ -8,13 +8,31 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import VideoCallOutlinedIcon from "@mui/icons-material/VideoCallOutlined";
 import { AuthContext } from "../contexts/AuthContext";
 import { getMeetingInfo } from "../utils/guestMeeting";
-import { normalizeMeetingInput } from "../utils/useGuestQuickStart";
+import { normalizeMeetingInput, useGuestQuickStart } from "../utils/useGuestQuickStart";
+import MeetingNotice from "../components/MeetingNotice";
 
 function HomeComponent() {
   const navigate = useNavigate();
   const [meetingCode, setMeetingCode] = useState("");
   const [joinError, setJoinError] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const { addToUserHistory, clearAuthenticatedSession, deleteAccount } = useContext(AuthContext);
+  const { startQuickMeeting, busy: creatingMeeting, error: createError, setError: setCreateError } = useGuestQuickStart({
+    onNavigateToRoom: (meetingCode) => {
+      addToUserHistory(meetingCode).catch(() => {
+        // History is supplementary; never block meeting entry.
+      });
+    },
+  });
+
+  const handleCreateMeeting = async () => {
+    setCreateError("");
+    try {
+      await startQuickMeeting({ name: displayName });
+    } catch {
+      // Error message is set by useGuestQuickStart.
+    }
+  };
 
   const handleJoinVideoCall = async () => {
     const code = normalizeMeetingInput(meetingCode);
@@ -144,6 +162,8 @@ function HomeComponent() {
         </Stack>
       </header>
 
+      <MeetingNotice />
+
       <div className="meetContainer">
         <div className="leftPanel">
           <Typography variant="h1" component="h1" sx={{ fontSize: "inherit" }}>
@@ -153,27 +173,69 @@ function HomeComponent() {
             Start or join a room with a code. Your recent meetings stay in History.
           </Typography>
 
-          <div className="joinRow">
-            <TextField
-              fullWidth
-              value={meetingCode}
-              onChange={(e) => setMeetingCode(e.target.value)}
-              onKeyDown={handleCodeKeyDown}
-              label="Meeting code"
-              placeholder="e.g. team-sync-42"
-              size="medium"
-              autoComplete="off"
-            />
-            <Button
-              variant="contained"
-              color="primary"
-              size="large"
-              onClick={handleJoinVideoCall}
-              startIcon={<VideoCallOutlinedIcon />}
-              sx={{ px: 3, minWidth: { xs: "100%", sm: "auto" } }}
-            >
-              Join
-            </Button>
+          <div className="dashboard-create-section">
+            <Typography variant="h2" component="h2" className="dashboard-section-title">
+              Create a meeting
+            </Typography>
+            <Typography variant="body2" component="p" className="dashboard-section-desc">
+              Start a new room as host and share the link with your teammates.
+            </Typography>
+            <div className="joinRow">
+              <TextField
+                fullWidth
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                label="Your display name"
+                placeholder="Enter your name"
+                size="medium"
+                autoComplete="name"
+                inputProps={{ maxLength: 60 }}
+              />
+              <Button
+                variant="contained"
+                color="primary"
+                size="large"
+                onClick={handleCreateMeeting}
+                disabled={creatingMeeting || displayName.trim().length < 2}
+                startIcon={<VideoCallOutlinedIcon />}
+                sx={{ px: 3, minWidth: { xs: "100%", sm: "auto" } }}
+              >
+                {creatingMeeting ? "Creating meeting..." : "Create Meeting"}
+              </Button>
+            </div>
+            {createError ? (
+              <Typography variant="body2" role="alert" sx={{ mt: 1, color: "error.main" }}>
+                {createError}
+              </Typography>
+            ) : null}
+          </div>
+
+          <div className="dashboard-join-section">
+            <Typography variant="h2" component="h2" className="dashboard-section-title">
+              Join a meeting
+            </Typography>
+            <div className="joinRow">
+              <TextField
+                fullWidth
+                value={meetingCode}
+                onChange={(e) => setMeetingCode(e.target.value)}
+                onKeyDown={handleCodeKeyDown}
+                label="Meeting code"
+                placeholder="e.g. team-sync-42"
+                size="medium"
+                autoComplete="off"
+              />
+              <Button
+                variant="contained"
+                color="primary"
+                size="large"
+                onClick={handleJoinVideoCall}
+                startIcon={<VideoCallOutlinedIcon />}
+                sx={{ px: 3, minWidth: { xs: "100%", sm: "auto" } }}
+              >
+                Join
+              </Button>
+            </div>
           </div>
 
           {joinError ? (

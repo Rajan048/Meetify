@@ -2,22 +2,26 @@ import { Server } from "socket.io";
 import { Meeting } from "../models/meeting.models.js";
 import {
   getMeetingByCode,
-  isRoomExpired,
   isValidRoomCode,
   normalizeRoomCode,
   verifyGuestCredential,
   safeCompareHex,
   hashGuestToken,
   isGuestRemoved,
+  getMeetingUnavailableReason,
+  verifyHostMeetingCredential,
 } from "./guest.controller.js";
 
 let connections = {};
 let messages = {};
 let timeOnline = {};
-// roomCode -> { hostSocketId, participants: Map<socketId, {name, role}> }
+// roomCode -> { hostSocketId, hostToken, participants: Map<socketId, {name, role}> }
 let roomMeta = {};
 // roomCode -> Map<socketId, { name, payload }>
 let waitingRooms = {};
+let ioRef = null;
+// In-process guard in addition to the database active/endedAt state.
+const endedRooms = new Set();
 
 const getRoomCodeFromSocket = (socket) => {
   for (const [room, ids] of Object.entries(connections)) {
@@ -45,6 +49,77 @@ const emitRoomParticipants = (io, roomCode) => {
       name: w.name,
     })),
   });
+};
+
+const isAuthorizedHostSocket = (socket, meeting, roomCode) => {
+  const meta = roomMeta[roomCode];
+  if (!meta || meta.hostSocketId !== socket.id) return false;
+  if (meeting && meeting.isGuestRoom) {
+    return verifyHostMeetingCredential(meta.hostToken, meeting);
+  }
+  return true;
+};
+
+// Authoritative meeting termination: persist the ended state first, then notify
+// every connected socket (including waiting-room sockets) and tear down membership.
+export const endMeetingForEveryone = async ({ roomCode, guestToken = null, hostAuthorized = false }) => {
+  const io = ioRef;
+  const room = normalizeRoomCode(roomCode || "");
+  if (!io || !room) {
+    return { ok: false, status: 400, message: "Meeting service unavailable." };
+  }
+
+  const meeting = await getMeetingByCode(room);
+  if (!meeting) {
+    endedRooms.add(room);
+    return { ok: false, status: 404, message: "Meeting not found." };
+  }
+  if (!hostAuthorized && !verifyHostMeetingCredential(guestToken, meeting)) {
+    return { ok: false, status: 403, message: "Only the host can end this meeting." };
+  }
+
+  const alreadyEnded = meeting.active === false || !!meeting.endedAt;
+  if (!alreadyEnded) {
+    const updated = await Meeting.findOneAndUpdate(
+      { _id: meeting._id, active: { $ne: false }, endedAt: null },
+      { $set: { active: false, endedAt: new Date() } },
+      { new: true }
+    );
+    if (!updated) {
+      // Another termination may have won the race; confirm from the database.
+      const fresh = await getMeetingByCode(room);
+      if (!fresh || (fresh.active !== false && !fresh.endedAt)) {
+        return { ok: false, status: 500, message: "Could not end this meeting." };
+      }
+    }
+  }
+  endedRooms.add(room);
+
+  const socketIds = new Set();
+  (connections[room] || []).forEach((id) => socketIds.add(id));
+  (waitingRooms[room]?.keys() || []).forEach((id) => socketIds.add(id));
+  const adapterRoom = io.sockets.adapter.rooms.get(room);
+  if (adapterRoom) adapterRoom.forEach((id) => socketIds.add(id));
+
+  // Clear room state before emitting so no signaling/chat/media can be routed.
+  delete connections[room];
+  delete messages[room];
+  delete roomMeta[room];
+  delete waitingRooms[room];
+
+  const payload = { roomCode: room, message: "The host has ended this meeting." };
+  for (const id of socketIds) {
+    const target = io.sockets.sockets.get(id);
+    if (!target) continue;
+    target.emit("meeting-ended", payload);
+    target.emit("room-ended", payload); // legacy event alias
+    target.leave(room);
+    delete timeOnline[id];
+    // Allow the notification to flush before closing the socket.
+    setTimeout(() => target.disconnect(true), 150);
+  }
+
+  return { ok: true, alreadyEnded, message: payload.message };
 };
 
 const leaveRoom = (io, socket, roomCode) => {
@@ -89,11 +164,15 @@ const leaveRoom = (io, socket, roomCode) => {
   }
 };
 
-const admitSocketToRoom = (io, socket, { roomCode, name, role, meeting }) => {
+const admitSocketToRoom = (io, socket, { roomCode, name, role, meeting, guestToken = null }) => {
+  if (endedRooms.has(roomCode)) {
+    return { ok: false, message: "This meeting has ended." };
+  }
   if (connections[roomCode] === undefined) connections[roomCode] = [];
   if (roomMeta[roomCode] === undefined) {
     roomMeta[roomCode] = {
       hostSocketId: null,
+      hostToken: null,
       participants: new Map(),
       isGuestRoom: !!(meeting && meeting.isGuestRoom),
     };
@@ -105,6 +184,7 @@ const admitSocketToRoom = (io, socket, { roomCode, name, role, meeting }) => {
 
   if (role === "host") {
     roomMeta[roomCode].hostSocketId = socket.id;
+    roomMeta[roomCode].hostToken = guestToken;
   } else if (!roomMeta[roomCode].hostSocketId && !(meeting && meeting.isGuestRoom)) {
     // Legacy rooms: first joiner becomes host for moderation features only.
     roomMeta[roomCode].hostSocketId = socket.id;
@@ -151,6 +231,7 @@ export const connectToSocket = (server) => {
     },
     transports: ["websocket", "polling"],
   });
+  ioRef = io;
 
   io.on("connection", (socket) => {
     console.log("Something is connected");
@@ -170,11 +251,12 @@ export const connectToSocket = (server) => {
         if (!meeting) {
           return ack && ack({ ok: false, message: "Meeting not found." });
         }
-        if (meeting.active === false) {
-          return ack && ack({ ok: false, message: "This meeting is no longer active." });
+        if (endedRooms.has(roomCode)) {
+          return ack && ack({ ok: false, message: "This meeting has ended." });
         }
-        if (isRoomExpired(meeting)) {
-          return ack && ack({ ok: false, message: "This meeting has expired." });
+        const unavailable = getMeetingUnavailableReason(meeting);
+        if (unavailable) {
+          return ack && ack({ ok: false, message: unavailable });
         }
         if (isGuestRemoved(meeting, name)) {
           return ack && ack({ ok: false, message: "The host has removed you from this meeting." });
@@ -209,7 +291,7 @@ export const connectToSocket = (server) => {
             return ack && ack({ ok: false, waiting: true, message: "Waiting for host approval." });
           }
 
-          return ack && ack(admitSocketToRoom(io, socket, { roomCode, name, role, meeting }));
+          return ack && ack(admitSocketToRoom(io, socket, { roomCode, name, role, meeting, guestToken }));
         }
 
         // Registered-user room: preserve open-join behavior for existing rooms.
@@ -237,12 +319,13 @@ export const connectToSocket = (server) => {
           });
           return;
         }
-        if (meeting.active === false) {
-          socket.emit("room-error", { roomCode, message: "This meeting is no longer active." });
+        if (endedRooms.has(roomCode)) {
+          socket.emit("room-error", { roomCode, message: "This meeting has ended." });
           return;
         }
-        if (isRoomExpired(meeting)) {
-          socket.emit("room-error", { roomCode, message: "This meeting has expired." });
+        const unavailable = getMeetingUnavailableReason(meeting);
+        if (unavailable) {
+          socket.emit("room-error", { roomCode, message: unavailable });
           return;
         }
         const res = admitSocketToRoom(io, socket, { roomCode, name: "Guest", role: "participant", meeting });
@@ -318,9 +401,11 @@ export const connectToSocket = (server) => {
       }
       waitingRooms[room].delete(targetSocketId);
       const meeting = await getMeetingByCode(room);
-      if (!meeting || meeting.active === false || isRoomExpired(meeting)) {
-        waitingRooms[room].delete(targetSocketId);
-        return ack && ack({ ok: false, message: "This meeting is no longer available." });
+      const unavailable = endedRooms.has(room)
+        ? "This meeting has ended."
+        : getMeetingUnavailableReason(meeting);
+      if (unavailable) {
+        return ack && ack({ ok: false, message: unavailable });
       }
       targetSocket.emit("waiting-room-approved", { roomCode: room });
       const res = admitSocketToRoom(io, targetSocket, {
@@ -383,26 +468,21 @@ export const connectToSocket = (server) => {
 
     socket.on("end-room", async ({ roomCode }, ack) => {
       const room = normalizeRoomCode(roomCode || getRoomCodeFromSocket(socket) || "");
-      const meta = roomMeta[room];
-      if (!meta || meta.hostSocketId !== socket.id) {
-        return ack && ack({ ok: false, message: "Only the host can end the meeting." });
-      }
-      io.to(room).emit("room-ended", { roomCode: room });
-      (connections[room] || []).forEach((id) => {
-        const s = io.sockets.sockets.get(id);
-        if (s) s.leave(room);
-      });
-      delete connections[room];
-      delete messages[room];
-      delete roomMeta[room];
-      delete waitingRooms[room];
-      // mark inactive so expired/ended rooms are rejected by HTTP and socket validation
       try {
-        await Meeting.updateOne({ meetingCode: room, isGuestRoom: true }, { $set: { active: false } });
+        const meeting = await getMeetingByCode(room);
+        if (!isAuthorizedHostSocket(socket, meeting, room)) {
+          return ack && ack({ ok: false, message: "Only the host can end this meeting." });
+        }
+        const result = await endMeetingForEveryone({ roomCode: room, hostAuthorized: true });
+        return ack && ack(
+          result.ok
+            ? { ok: true, message: result.message, alreadyEnded: !!result.alreadyEnded }
+            : { ok: false, message: result.message }
+        );
       } catch (err) {
-        console.error("end-room update error", err);
+        console.error("end-room error", err);
+        return ack && ack({ ok: false, message: "Could not end this meeting." });
       }
-      return ack && ack({ ok: true });
     });
 
     socket.on("disconnect", () => {

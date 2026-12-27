@@ -80,6 +80,14 @@ export const isRoomExpired = (meeting) => {
   return false;
 };
 
+// Single authoritative reason a meeting cannot be entered or continued.
+export const getMeetingUnavailableReason = (meeting) => {
+  if (!meeting) return "Meeting not found.";
+  if (meeting.active === false || meeting.endedAt) return "This meeting has ended.";
+  if (isRoomExpired(meeting)) return "This meeting has expired.";
+  return null;
+};
+
 export const createGuestMeeting = async ({ hostName, passcode = "", waitingRoomEnabled = false }) => {
   let meetingCode = generateRoomCode();
   for (let i = 0; i < 5; i++) {
@@ -132,6 +140,17 @@ export const isValidName = (name) => {
 export const isValidPasscode = (passcode = "") => {
   const p = String(passcode).trim();
   return p.length === 0 || (p.length >= 4 && p.length <= 32);
+};
+
+// Verifies that a room-scoped credential belongs to this meeting's actual host.
+export const verifyHostMeetingCredential = (token, meeting) => {
+  if (!meeting || !meeting.isGuestRoom || !token) return false;
+  const credential = verifyGuestCredential(token, {
+    roomCode: meeting.meetingCode,
+    role: "host",
+    expiresAt: meeting.expiresAt || undefined,
+  });
+  return !!credential && safeCompareHex(hashGuestToken(token), meeting.hostGuestTokenHash);
 };
 
 export const isGuestRemoved = (meeting, name) => {

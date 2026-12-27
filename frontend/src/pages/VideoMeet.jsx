@@ -57,13 +57,17 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
   const [duration, setDuration] = useState(0);
   const [connectionStatus, setConnectionStatus] = useState("connecting");
   const endingMeetingRef = useRef(false);
+  const exitHandledRef = useRef(false);
   const [lobbyPasscode, setLobbyPasscode] = useState("");
   var socketRef = useRef();
   let socketIdRef = useRef();
 
   const isAuthenticated = () => !!localStorage.getItem("token");
-  const navigateAfterMeeting = () => {
-    navigate(isAuthenticated() ? "/home" : "/", { replace: true });
+  const navigateAfterMeeting = (notice) => {
+    navigate(isAuthenticated() ? "/home" : "/", {
+      replace: true,
+      state: notice ? { meetingNotice: notice } : undefined,
+    });
   };
 
   let localVideoref = useRef();
@@ -575,12 +579,16 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
   const stopLocalMedia = () => {
     try {
       window.localStream?.getTracks().forEach((track) => track.stop());
+      cameraTrackRef.current?.stop?.();
+      screenTrackRef.current?.stop?.();
     } catch (e) {
       console.log(e);
     }
   };
 
   const leaveMeetingScreen = (notice) => {
+    if (exitHandledRef.current) return;
+    exitHandledRef.current = true;
     endingMeetingRef.current = false;
     stopLocalMedia();
     clearGuestSession(roomCode);
@@ -597,7 +605,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
 
     // Removal/end/decline events return users to the correct application area,
     // never to the logout/auth cleanup path.
-    navigateAfterMeeting();
+    navigateAfterMeeting(notice);
   };
 
   let connectToSocketServer = () => {
@@ -638,9 +646,13 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
                 audioEnabled: !!(audioTrack && audioTrack.enabled),
                 screenSharing: !!screen,
               });
+            } else if (res && res.waiting) {
+              // Stay connected while waiting so host approval and meeting-ended
+              // notifications can reach this socket.
+              setRoomJoinError(res.message || "Waiting for host approval.");
             } else {
               setRoomJoinError(res?.message || "Unable to join this meeting.");
-              const expired = /expired|invalid|no longer active/i.test(res?.message || "");
+              const expired = /expired|invalid|no longer active|has ended/i.test(res?.message || "");
               if (expired) leaveMeetingScreen(res.message);
               else {
                 setAskForUsername(true);
@@ -703,7 +715,6 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     });
 
     socketRef.current.on("room-error", (data) => {
-      setRoomNotice(data?.message || "Unable to join this meeting.");
       leaveMeetingScreen(data?.message || "Unable to join this meeting.");
     });
 
@@ -713,6 +724,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
 
     socketRef.current.on("waiting-room-approved", () => {
       setRoomNotice("");
+      setRoomJoinError("");
       setRoomRole("guest");
     });
 
@@ -724,13 +736,16 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
       leaveMeetingScreen("The host removed you from the meeting.");
     });
 
-    socketRef.current.on("room-ended", () => {
-      if (endingMeetingRef.current) {
-        stopLocalMedia();
-        return;
-      }
-      leaveMeetingScreen("This meeting has ended.");
-    });
+    const handleMeetingEnded = () => {
+      leaveMeetingScreen(
+        endingMeetingRef.current
+          ? "You ended this meeting."
+          : "The host has ended this meeting."
+      );
+    };
+
+    socketRef.current.on("meeting-ended", handleMeetingEnded);
+    socketRef.current.on("room-ended", handleMeetingEnded);
 
     socketRef.current.on("chat-message", addMessage);
 
@@ -969,6 +984,8 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
   };
 
   let handleEndCall = () => {
+    if (exitHandledRef.current) return;
+    exitHandledRef.current = true;
     try {
       window.localStream?.getTracks().forEach((track) => track.stop());
     } catch (e) { }
@@ -979,6 +996,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
       screenTrackRef.current?.stop();
     } catch (e) { }
     closeAllPeers();
+    // Leave only this participant; never emit "end-room".
     if (socketRef.current) socketRef.current.disconnect();
     clearGuestSession(roomCode);
     navigateAfterMeeting();
@@ -1115,24 +1133,21 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
   };
 
   const endMeetingForAll = () => {
-    if (!isHost || !socketRef.current) return;
+    if (!isHost || !socketRef.current || endingMeetingRef.current || exitHandledRef.current) return;
     endingMeetingRef.current = true;
-    let navigated = false;
-    const goHome = () => {
-      if (navigated) return;
-      navigated = true;
-      try {
-        window.localStream?.getTracks().forEach((track) => track.stop());
-        cameraTrackRef.current?.stop?.();
-        screenTrackRef.current?.stop?.();
-        closeAllPeers();
-      } catch (e) { }
-      clearGuestSession(roomCode);
-      if (socketRef.current) socketRef.current.disconnect();
-      navigateAfterMeeting();
+    let settled = false;
+    const finish = (res) => {
+      if (settled) return;
+      settled = true;
+      if (res && !res.ok && !/has ended|already ended/i.test(res.message || "")) {
+        endingMeetingRef.current = false;
+        setRoomNotice(res.message || "Could not end this meeting.");
+        return;
+      }
+      leaveMeetingScreen("You ended this meeting.");
     };
-    socketRef.current.emit("end-room", { roomCode }, goHome);
-    window.setTimeout(goHome, 600);
+    socketRef.current.emit("end-room", { roomCode }, finish);
+    window.setTimeout(() => finish({ ok: true }), 2000);
   };
 
   let connect = () => {
