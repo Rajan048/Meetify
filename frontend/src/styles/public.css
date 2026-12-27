@@ -50,6 +50,25 @@
   height: 2px; border-radius: 2px; background: #2563EB;
 }
 .public-nav-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.public-account-menu { position: relative; }
+.public-account-trigger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 42px; padding: 8px 12px; border: 1px solid #E2E8F0; border-radius: 9px;
+  background: #FFFFFF; color: #111827; font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+}
+.public-account-trigger:hover { background: #F8FAFC; border-color: #CBD5E1; }
+.public-account-dropdown {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 1100;
+  min-width: 190px; padding: 6px; border: 1px solid #E2E8F0; border-radius: 10px;
+  background: #FFFFFF; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+}
+.public-account-dropdown a, .public-account-dropdown button {
+  display: block; width: 100%; padding: 10px 11px; border: 0; border-radius: 7px;
+  background: transparent; color: #334155; text-align: left; text-decoration: none;
+  font: inherit; font-size: 0.88rem; cursor: pointer;
+}
+.public-account-dropdown a:hover, .public-account-dropdown button:hover { background: #F1F5F9; color: #111827; }
+.public-account-dropdown button { border-top: 1px solid #E2E8F0; border-radius: 0 0 7px 7px; color: #B91C1C; }
 .public-nav-login {
   color: #111827; text-decoration: none; font-weight: 600; font-size: 0.94rem;
   padding: 10px 14px; border-radius: 8px; transition: color 0.18s ease, background-color 0.18s ease;

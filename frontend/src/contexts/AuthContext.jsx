@@ -1,6 +1,6 @@
 import axios from "axios";
 import httpStatus from "http-status";
-import { createContext, useCallback, useMemo, useState } from "react";
+import { createContext, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import server from "../environment";
 
@@ -15,9 +15,15 @@ const client = axios.create({
 export const AuthProvider = ({ children }) => {
 
     const [userData, setUserData] = useState(null);
-
+    const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem("token"));
 
     const router = useNavigate();
+
+    useEffect(() => {
+        const syncAuth = () => setIsAuthenticated(!!localStorage.getItem("token"));
+        window.addEventListener("storage", syncAuth);
+        return () => window.removeEventListener("storage", syncAuth);
+    }, []);
 
     const handleRegister = useCallback(async (name, username, password) => {
         try {
@@ -36,19 +42,22 @@ export const AuthProvider = ({ children }) => {
         }
     }, []);
 
-    const handleLogin = useCallback(async (username, password) => {
+    const handleLogin = useCallback(async (username, password, redirectTo = "/home") => {
         try {
             let request = await client.post("/login", {
                 username: username,
                 password: password
             });
 
-            console.log(username, password)
-            console.log(request.data)
-
             if (request.status === httpStatus.OK) {
                 localStorage.setItem("token", request.data.token);
-                router("/home")
+                setIsAuthenticated(true);
+                const safeDestination = typeof redirectTo === "string"
+                    && redirectTo.startsWith("/")
+                    && !redirectTo.startsWith("//")
+                    ? redirectTo
+                    : "/home";
+                router(safeDestination, { replace: true });
             }
         } catch (err) {
             throw err;
@@ -87,6 +96,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem("meetify_history");
         sessionStorage.removeItem("meetify_history");
         setUserData(null);
+        setIsAuthenticated(false);
     }, []);
 
     const deleteAccount = useCallback(async () => {
@@ -97,9 +107,9 @@ export const AuthProvider = ({ children }) => {
     }, [clearAuthenticatedSession]);
 
     const data = useMemo(() => ({
-        userData, setUserData, addToUserHistory, getHistoryOfUser, handleRegister, handleLogin,
+        userData, setUserData, isAuthenticated, addToUserHistory, getHistoryOfUser, handleRegister, handleLogin,
         clearAuthenticatedSession, deleteAccount
-    }), [userData, addToUserHistory, getHistoryOfUser, handleRegister, handleLogin,
+    }), [userData, isAuthenticated, addToUserHistory, getHistoryOfUser, handleRegister, handleLogin,
         clearAuthenticatedSession, deleteAccount])
 
     return (

@@ -179,7 +179,7 @@ import Grid from "@mui/material/Grid";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import Typography from "@mui/material/Typography";
 import Snackbar from "@mui/material/Snackbar";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { AuthContext } from "../contexts/AuthContext";
 
@@ -195,6 +195,7 @@ export default function Authentication() {
   const [open, setOpen] = React.useState(false);
 
   const { handleRegister, handleLogin } = React.useContext(AuthContext);
+  const location = useLocation();
 
   const wallpapers = [
     "https://images.unsplash.com/photo-1765476608471-c30c09564def?q=80&w=2069&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
@@ -218,7 +219,7 @@ export default function Authentication() {
   const handleAuth = async () => {
     try {
       if (formState === 0) {
-        await handleLogin(username, password);
+        await handleLogin(username, password, location.state?.from || "/home");
       } else {
         const result = await handleRegister(name, username, password);
         setMessage(result);

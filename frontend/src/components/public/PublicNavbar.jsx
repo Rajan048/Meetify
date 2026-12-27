@@ -1,5 +1,7 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import React, { useCallback, useContext, useEffect, useState } from "react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import AccountCircleOutlinedIcon from "@mui/icons-material/AccountCircleOutlined";
+import { AuthContext } from "../../contexts/AuthContext";
 import MenuIcon from "@mui/icons-material/Menu";
 import CloseIcon from "@mui/icons-material/Close";
 import VideocamOutlinedIcon from "@mui/icons-material/VideocamOutlined";
@@ -18,8 +20,20 @@ const navItems = [
 export default function PublicNavbar() {
   const [open, setOpen] = useState(false);
   const [promptOpen, setPromptOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const { isAuthenticated, clearAuthenticatedSession } = useContext(AuthContext);
+  const navigate = useNavigate();
+  const links = isAuthenticated
+    ? [...navItems, { label: "Dashboard", to: "/home" }, { label: "Meeting History", to: "/history" }]
+    : navItems;
 
   const close = () => setOpen(false);
+  const logout = () => {
+    clearAuthenticatedSession();
+    setAccountOpen(false);
+    close();
+    navigate("/", { replace: true });
+  };
   const closePrompt = useCallback(() => setPromptOpen(false), []);
   const isHome = (to) => to === "/";
 
@@ -38,7 +52,7 @@ export default function PublicNavbar() {
         <BrandLink src="/brand.svg" className="public-brand" onClick={close} />
 
         <ul className="public-nav-links">
-          {navItems.map((item) => (
+          {links.map((item) => (
             <li key={item.to}>
               <NavLink
                 to={item.to}
@@ -52,7 +66,7 @@ export default function PublicNavbar() {
         </ul>
 
         <div className="public-nav-actions">
-          <Link to="/auth" className="public-nav-login">Log in</Link>
+          {!isAuthenticated ? <Link to="/auth" className="public-nav-login">Log in</Link> : null}
           <button
             type="button"
             className="public-nav-quickstart"
@@ -61,7 +75,29 @@ export default function PublicNavbar() {
             <VideocamOutlinedIcon fontSize="small" />
             <span>Quick Start</span>
           </button>
-          <Link to="/auth" className="public-nav-cta">Get Started</Link>
+          {!isAuthenticated ? (
+            <Link to="/auth" className="public-nav-cta">Get Started</Link>
+          ) : (
+            <div className="public-account-menu">
+              <button
+                type="button"
+                className="public-account-trigger"
+                aria-expanded={accountOpen}
+                aria-haspopup="true"
+                onClick={() => setAccountOpen((value) => !value)}
+              >
+                <AccountCircleOutlinedIcon fontSize="small" />
+                <span>Account</span>
+              </button>
+              {accountOpen ? (
+                <div className="public-account-dropdown">
+                  <Link to="/home" onClick={() => setAccountOpen(false)}>Dashboard</Link>
+                  <Link to="/history" onClick={() => setAccountOpen(false)}>Meeting History</Link>
+                  <button type="button" onClick={logout}>Log out</button>
+                </div>
+              ) : null}
+            </div>
+          )}
         </div>
 
         <button
@@ -77,7 +113,7 @@ export default function PublicNavbar() {
 
       <div id="public-mobile-menu" className={"public-mobile-menu" + (open ? " open" : "")}>
         <ul className="public-mobile-links">
-          {navItems.map((item) => (
+          {links.map((item) => (
             <li key={item.to}>
               <NavLink
                 to={item.to}
@@ -99,8 +135,14 @@ export default function PublicNavbar() {
             <VideocamOutlinedIcon fontSize="small" />
             <span>Quick Start</span>
           </button>
-          <Link to="/auth" className="public-nav-login" onClick={close}>Log in</Link>
-          <Link to="/auth" className="public-nav-cta" onClick={close}>Get Started</Link>
+          {!isAuthenticated ? (
+            <>
+              <Link to="/auth" className="public-nav-login" onClick={close}>Log in</Link>
+              <Link to="/auth" className="public-nav-cta" onClick={close}>Get Started</Link>
+            </>
+          ) : (
+            <button type="button" className="public-nav-login" onClick={logout}>Log out</button>
+          )}
         </div>
       </div>
 

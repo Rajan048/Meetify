@@ -1,3 +1,4 @@
+import React from "react";
 import "./App.css";
 import { Routes, Route, BrowserRouter as Router } from "react-router-dom";
 import { ThemeProvider } from "@mui/material/styles";
@@ -15,6 +16,9 @@ import FeaturesPage from "./pages/public/FeaturesPage";
 import AboutPage from "./pages/public/AboutPage";
 import ContactPage from "./pages/public/ContactPage";
 import NotFoundPage from "./pages/public/NotFoundPage";
+import withAuth from "./utils/withAuth";
+
+const ProtectedHistory = withAuth(History);
 
 function App() {
   return (
@@ -35,7 +39,7 @@ function App() {
             {/* Auth + app */}
             <Route path="/auth" element={<Authentication />} />
             <Route path="/home" element={<HomeComponent />} />
-            <Route path="/history" element={<History />} />
+            <Route path="/history" element={<ProtectedHistory />} />
 
             {/* Meeting rooms: backend-validated before the meeting UI mounts */}
             <Route path="/:url" element={<MeetingRoute />} />
