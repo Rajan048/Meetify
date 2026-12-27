@@ -1,5 +1,5 @@
 import React, { useContext, useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import AccountCircleOutlinedIcon from "@mui/icons-material/AccountCircleOutlined";
 import { AuthContext } from "../../contexts/AuthContext";
 import MenuIcon from "@mui/icons-material/Menu";
@@ -20,6 +20,8 @@ export default function PublicNavbar() {
   const [accountOpen, setAccountOpen] = useState(false);
   const { open: promptOpen, openModal, closeModal: closePrompt } = useQuickStartControl();
   const { isAuthenticated, clearAuthenticatedSession } = useContext(AuthContext);
+  const { pathname } = useLocation();
+  const showQuickStart = pathname === "/";
   const navigate = useNavigate();
   const links = isAuthenticated
     ? [...navItems, { label: "Dashboard", to: "/home" }, { label: "Meeting History", to: "/history" }]
@@ -55,7 +57,7 @@ export default function PublicNavbar() {
 
         <div className="public-nav-actions">
           {!isAuthenticated ? <Link to="/auth" className="public-nav-login">Log in</Link> : null}
-          <QuickStartButton onClick={openModal} />
+          {showQuickStart ? <QuickStartButton onClick={openModal} /> : null}
           {!isAuthenticated ? (
             <Link to="/auth" className="public-nav-cta">Get Started</Link>
           ) : (
@@ -108,7 +110,7 @@ export default function PublicNavbar() {
           ))}
         </ul>
         <div className="public-mobile-actions">
-          <QuickStartButton onClick={() => { close(); openModal(); }} />
+          {showQuickStart ? <QuickStartButton onClick={() => { close(); openModal(); }} /> : null}
           {!isAuthenticated ? (
             <>
               <Link to="/auth" className="public-nav-login" onClick={close}>Log in</Link>

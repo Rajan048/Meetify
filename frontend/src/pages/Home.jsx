@@ -7,7 +7,6 @@ import RestoreIcon from "@mui/icons-material/Restore";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import VideoCallOutlinedIcon from "@mui/icons-material/VideoCallOutlined";
 import { AuthContext } from "../contexts/AuthContext";
-import QuickStartModal, { QuickStartButton, useQuickStartControl } from "../components/public/QuickStartModal";
 import { getMeetingInfo } from "../utils/guestMeeting";
 import { normalizeMeetingInput } from "../utils/useGuestQuickStart";
 
@@ -15,7 +14,6 @@ function HomeComponent() {
   const navigate = useNavigate();
   const [meetingCode, setMeetingCode] = useState("");
   const [joinError, setJoinError] = useState("");
-  const { open: quickStartOpen, openModal: openQuickStart, closeModal: closeQuickStart } = useQuickStartControl();
   const { addToUserHistory, clearAuthenticatedSession, deleteAccount } = useContext(AuthContext);
 
   const handleJoinVideoCall = async () => {
@@ -84,7 +82,6 @@ function HomeComponent() {
         </Stack>
 
         <Stack className="home-nav-account-actions" direction="row" alignItems="center" spacing={{ xs: 0.5, sm: 1 }}>
-          <QuickStartButton dark onClick={openQuickStart} />
           <IconButton
             onClick={() => navigate("/history")}
             sx={{ color: "common.white", minWidth: 44, minHeight: 44 }}
@@ -196,7 +193,6 @@ function HomeComponent() {
           <img src="/preview-meeting.svg" alt="Video call illustration" />
         </div>
       </div>
-      <QuickStartModal open={quickStartOpen} onClose={closeQuickStart} />
     </div>
   );
 }

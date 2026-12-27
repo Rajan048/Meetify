@@ -99,14 +99,12 @@ import {
     Box,
 } from '@mui/material';
 import HomeIcon from '@mui/icons-material/Home';
-import QuickStartModal, { QuickStartButton, useQuickStartControl } from '../components/public/QuickStartModal';
 
 export default function History() {
 
     const { getHistoryOfUser } = useContext(AuthContext);
     const [meetings, setMeetings] = useState([]);
     const navigate = useNavigate();
-    const { open: quickStartOpen, openModal: openQuickStart, closeModal: closeQuickStart } = useQuickStartControl();
 
     useEffect(() => {
         const fetchHistory = async () => {
@@ -178,7 +176,6 @@ export default function History() {
                 </Box>
 
                 <Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0.75, sm: 1.25 } }}>
-                    <QuickStartButton dark onClick={openQuickStart} />
                     <IconButton
                         sx={{ color: "common.white", minWidth: 44, minHeight: 44 }}
                         onClick={() => navigate("/home")}
@@ -243,7 +240,6 @@ export default function History() {
                     </Card>
                 ))}
             </Box>
-            <QuickStartModal open={quickStartOpen} onClose={closeQuickStart} />
         </Box>
     );
 }
