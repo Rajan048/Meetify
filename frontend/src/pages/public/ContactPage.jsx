@@ -21,7 +21,14 @@ export default function ContactPage() {
     setSubmitting(true);
     try {
       const response = await axios.post(`${server}/api/v1/contact`, form);
-      setStatus({ type: "success", message: response.data?.message || "Thanks—your message has been sent." });
+      if (response.data?.success !== true || typeof response.data?.message !== "string") {
+        setStatus({
+          type: "error",
+          message: "The contact form is not connected to the email service. Please try again later.",
+        });
+        return;
+      }
+      setStatus({ type: "success", message: response.data.message });
       setForm({ name: "", email: "", subject: "", category: "", message: "", contact_check: "" });
     } catch (error) {
       setStatus({

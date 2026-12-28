@@ -84,7 +84,10 @@ const contact = async (req, res) => {
       return res.status(502).json({ message: "The email service rejected the message. Please try again later." });
     }
 
-    return res.status(202).json({ message: "Thanks—your message has been sent." });
+    return res.status(202).json({
+      success: true,
+      message: "Thanks—your message has been sent.",
+    });
   } catch (error) {
     console.error("Contact email request failed", error?.name || "UnknownError");
     return res.status(502).json({ message: "We couldn't send your message right now. Please try again shortly." });
