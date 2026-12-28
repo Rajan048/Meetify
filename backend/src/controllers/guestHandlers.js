@@ -12,8 +12,24 @@ import {
   issueGuestCredential,
   isGuestRemoved,
   getMeetingUnavailableReason,
+  getUserBySessionToken,
 } from "./guest.controller.js";
 import { endMeetingForEveryone } from "./socketManager.js";
+
+// Resolves an optional registered-user session without weakening guest access.
+export const resolveSessionUser = async (req) => {
+  const token = String(
+    req.body?.token
+    || req.headers["x-user-token"]
+    || req.headers.authorization?.replace(/^Bearer\s+/i, "")
+    || ""
+  ).trim();
+  if (!token) return { token: "", user: null };
+  const user = await getUserBySessionToken(token);
+  return { token, user };
+};
+
+const profileNameFor = (user) => sanitizeName(user?.name) || sanitizeName(user?.username);
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_REQUESTS = 40;
 const hits = new Map();
@@ -41,7 +57,13 @@ export const guestRateLimit = (req, res, next) => {
 
 export const createGuestMeetingHandler = async (req, res) => {
   try {
-    const hostName = sanitizeName(req.body?.name);
+    const { token, user } = await resolveSessionUser(req);
+    if (token && !user) {
+      return res.status(httpStatus.UNAUTHORIZED).json({ message: "Invalid session. Please sign in again." });
+    }
+    // Authenticated hosts use their profile name; guests provide a display name.
+    const hostName = user ? profileNameFor(user) : sanitizeName(req.body?.name);
+    const hostUserId = user ? user._id.toString() : null;
     const passcode = String(req.body?.passcode || "").trim();
     const waitingRoomEnabled = req.body?.waitingRoomEnabled === true;
     if (!isValidName(hostName)) {
@@ -54,6 +76,7 @@ export const createGuestMeetingHandler = async (req, res) => {
       hostName,
       passcode,
       waitingRoomEnabled,
+      hostUserId,
     });
     return res.status(httpStatus.CREATED).json({
       meetingCode: meeting.meetingCode,
@@ -104,7 +127,11 @@ export const getGuestMeetingHandler = async (req, res) => {
 export const joinGuestMeetingHandler = async (req, res) => {
   try {
     const code = normalizeRoomCode(req.params.code);
-    const name = sanitizeName(req.body?.name);
+    const { token, user } = await resolveSessionUser(req);
+    if (token && !user) {
+      return res.status(httpStatus.UNAUTHORIZED).json({ message: "Invalid session. Please sign in again." });
+    }
+    const name = user ? profileNameFor(user) : sanitizeName(req.body?.name);
     const passcode = String(req.body?.passcode || "").trim();
     if (!isValidRoomCode(code)) {
       return res.status(httpStatus.BAD_REQUEST).json({ message: "Invalid meeting code." });
@@ -134,17 +161,20 @@ export const joinGuestMeetingHandler = async (req, res) => {
 
     // Room-scoped, temporary participant credential (never a user account).
     // Never issue a credential for a room without an existing DB record.
+    const isOwningUser = !!(user && meeting.hostUserId && meeting.hostUserId === user._id.toString());
+    const role = isOwningUser ? "host" : "guest";
     const expiresAt = meeting.expiresAt || new Date(Date.now() + 12 * 60 * 60 * 1000);
     const guestToken = issueGuestCredential({
       roomCode: meeting.meetingCode,
-      role: "guest",
+      role,
       displayName: name,
       expiresAt,
+      userId: isOwningUser ? user._id.toString() : null,
     });
     return res.status(httpStatus.OK).json({
       meetingCode: meeting.meetingCode,
       guestToken,
-      role: "guest",
+      role,
       displayName: name,
       expiresAt,
       waitingRoomEnabled: !!meeting.waitingRoomEnabled,
@@ -165,7 +195,8 @@ export const endGuestMeetingHandler = async (req, res) => {
     const guestToken = String(
       req.body?.guestToken || req.headers["x-guest-token"] || ""
     ).trim();
-    const result = await endMeetingForEveryone({ roomCode: code, guestToken });
+    const { user } = await resolveSessionUser(req);
+    const result = await endMeetingForEveryone({ roomCode: code, guestToken, user });
     if (!result.ok) {
       if (result.status === 404) return res.status(httpStatus.NOT_FOUND).json({ message: result.message });
       if (result.status === 403) return res.status(httpStatus.FORBIDDEN).json({ message: result.message });

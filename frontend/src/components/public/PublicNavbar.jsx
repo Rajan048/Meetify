@@ -19,9 +19,12 @@ export default function PublicNavbar() {
   const [open, setOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const { open: promptOpen, openModal, closeModal: closePrompt } = useQuickStartControl();
-  const { isAuthenticated, clearAuthenticatedSession } = useContext(AuthContext);
+  const { isAuthenticated, authReady, clearAuthenticatedSession } = useContext(AuthContext);
   const { pathname } = useLocation();
-  const showQuickStart = pathname === "/";
+  // Quick Start is guest-only and only promoted on the homepage. Waiting for
+  // authReady prevents a brief incorrect appearance before auth is resolved.
+  const canUseQuickStart = authReady && isAuthenticated === false;
+  const showQuickStart = canUseQuickStart && pathname === "/";
   const navigate = useNavigate();
   const links = isAuthenticated
     ? [...navItems, { label: "Dashboard", to: "/home" }, { label: "Meeting History", to: "/history" }]

@@ -11,19 +11,80 @@ const client = axios.create({
     baseURL: `${server}/api/v1/users`
 })
 
+const readStoredUser = () => {
+    try {
+        const raw = localStorage.getItem("meetify_user");
+        return raw ? JSON.parse(raw) : null;
+    } catch {
+        return null;
+    }
+};
+
 
 export const AuthProvider = ({ children }) => {
 
-    const [userData, setUserData] = useState(null);
+    const [userData, setUserData] = useState(readStoredUser);
     const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem("token"));
+    // Auth is resolved synchronously from localStorage, then confirmed against
+    // the backend profile so no guest UI flashes before user state is settled.
+    const [authReady, setAuthReady] = useState(false);
 
     const router = useNavigate();
 
-    useEffect(() => {
-        const syncAuth = () => setIsAuthenticated(!!localStorage.getItem("token"));
-        window.addEventListener("storage", syncAuth);
-        return () => window.removeEventListener("storage", syncAuth);
+    const clearAuthenticatedSession = useCallback(() => {
+        localStorage.removeItem("token");
+        localStorage.removeItem("meetify_user");
+        localStorage.removeItem("meetify_history");
+        sessionStorage.removeItem("meetify_history");
+        setUserData(null);
+        setIsAuthenticated(false);
     }, []);
+
+    const loadProfile = useCallback(async (token) => {
+        try {
+            const response = await client.get("/me", {
+                params: { token },
+                headers: { "x-user-token": token },
+            });
+            const profile = {
+                id: response.data?.id || "",
+                name: response.data?.name || "",
+                username: response.data?.username || "",
+            };
+            setUserData(profile);
+            localStorage.setItem("meetify_user", JSON.stringify(profile));
+            return profile;
+        } catch (err) {
+            if (err?.response?.status === 401) {
+                clearAuthenticatedSession();
+            }
+            throw err;
+        }
+    }, [clearAuthenticatedSession]);
+
+    useEffect(() => {
+        let active = true;
+        const syncAuth = () => {
+            const token = localStorage.getItem("token");
+            setIsAuthenticated(!!token);
+            setUserData(token ? readStoredUser() : null);
+        };
+        window.addEventListener("storage", syncAuth);
+        const token = localStorage.getItem("token");
+        if (token) {
+            loadProfile(token)
+                .catch(() => {})
+                .finally(() => {
+                    if (active) setAuthReady(true);
+                });
+        } else {
+            setAuthReady(true);
+        }
+        return () => {
+            active = false;
+            window.removeEventListener("storage", syncAuth);
+        };
+    }, [loadProfile]);
 
     const handleRegister = useCallback(async (name, username, password) => {
         try {
@@ -42,7 +103,7 @@ export const AuthProvider = ({ children }) => {
         }
     }, []);
 
-    const handleLogin = useCallback(async (username, password, redirectTo = "/home") => {
+    const handleLogin = useCallback(async (username, password, redirectTo = "/") => {
         try {
             let request = await client.post("/login", {
                 username: username,
@@ -52,17 +113,18 @@ export const AuthProvider = ({ children }) => {
             if (request.status === httpStatus.OK) {
                 localStorage.setItem("token", request.data.token);
                 setIsAuthenticated(true);
+                await loadProfile(request.data.token).catch(() => {});
                 const safeDestination = typeof redirectTo === "string"
                     && redirectTo.startsWith("/")
                     && !redirectTo.startsWith("//")
                     ? redirectTo
-                    : "/home";
+                    : "/";
                 router(safeDestination, { replace: true });
             }
         } catch (err) {
             throw err;
         }
-    }, [router]);
+    }, [router, loadProfile]);
 
     const getHistoryOfUser = useCallback(async () => {
         try {
@@ -91,14 +153,6 @@ export const AuthProvider = ({ children }) => {
     }, []);
 
 
-    const clearAuthenticatedSession = useCallback(() => {
-        localStorage.removeItem("token");
-        localStorage.removeItem("meetify_history");
-        sessionStorage.removeItem("meetify_history");
-        setUserData(null);
-        setIsAuthenticated(false);
-    }, []);
-
     const deleteAccount = useCallback(async () => {
         const token = localStorage.getItem("token");
         if (!token) throw new Error("Not authenticated");
@@ -107,10 +161,11 @@ export const AuthProvider = ({ children }) => {
     }, [clearAuthenticatedSession]);
 
     const data = useMemo(() => ({
-        userData, setUserData, isAuthenticated, addToUserHistory, getHistoryOfUser, handleRegister, handleLogin,
-        clearAuthenticatedSession, deleteAccount
-    }), [userData, isAuthenticated, addToUserHistory, getHistoryOfUser, handleRegister, handleLogin,
-        clearAuthenticatedSession, deleteAccount])
+        userData, setUserData, profileName: userData?.name || "",
+        isAuthenticated, authReady, addToUserHistory, getHistoryOfUser, handleRegister, handleLogin,
+        clearAuthenticatedSession, deleteAccount, loadProfile
+    }), [userData, isAuthenticated, authReady, addToUserHistory, getHistoryOfUser, handleRegister, handleLogin,
+        clearAuthenticatedSession, deleteAccount, loadProfile])
 
     return (
         <AuthContext.Provider value={data}>

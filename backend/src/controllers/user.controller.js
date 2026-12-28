@@ -197,4 +197,27 @@ const deleteAccount = async (req, res) => {
     }
 };
 
-export { login, register, getUserHistory, addToHistory, deleteAccount };
+const getCurrentUser = async (req, res) => {
+    const token = String(
+        req.query?.token
+        || req.headers["x-user-token"]
+        || req.headers.authorization?.replace(/^Bearer\s+/i, "")
+        || ""
+    ).trim();
+
+    try {
+        const user = await findUserByToken(token);
+        if (!user) {
+            return res.status(httpStatus.UNAUTHORIZED).json({ message: "Invalid token" });
+        }
+        return res.status(httpStatus.OK).json({
+            id: user._id.toString(),
+            name: user.name,
+            username: user.username,
+        });
+    } catch (e) {
+        return res.status(httpStatus.INTERNAL_SERVER_ERROR).json({ message: `Something went wrong ${e}` });
+    }
+};
+
+export { login, register, getUserHistory, addToHistory, deleteAccount, getCurrentUser, findUserByToken };

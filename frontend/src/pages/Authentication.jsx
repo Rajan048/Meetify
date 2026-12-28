@@ -219,7 +219,7 @@ export default function Authentication() {
   const handleAuth = async () => {
     try {
       if (formState === 0) {
-        await handleLogin(username, password, location.state?.from || "/home");
+        await handleLogin(username, password, location.state?.from || "/");
       } else {
         const result = await handleRegister(name, username, password);
         setMessage(result);

@@ -5,11 +5,11 @@ import {
   isValidRoomCode,
   normalizeRoomCode,
   verifyGuestCredential,
-  safeCompareHex,
-  hashGuestToken,
   isGuestRemoved,
   getMeetingUnavailableReason,
   verifyHostMeetingCredential,
+  isMeetingOwner,
+  getUserBySessionToken,
 } from "./guest.controller.js";
 
 let connections = {};
@@ -55,14 +55,18 @@ const isAuthorizedHostSocket = (socket, meeting, roomCode) => {
   const meta = roomMeta[roomCode];
   if (!meta || meta.hostSocketId !== socket.id) return false;
   if (meeting && meeting.isGuestRoom) {
-    return verifyHostMeetingCredential(meta.hostToken, meeting);
+    return verifyHostMeetingCredential(
+      meta.hostToken,
+      meeting,
+      meta.hostUserId ? { _id: meta.hostUserId } : null
+    );
   }
   return true;
 };
 
 // Authoritative meeting termination: persist the ended state first, then notify
 // every connected socket (including waiting-room sockets) and tear down membership.
-export const endMeetingForEveryone = async ({ roomCode, guestToken = null, hostAuthorized = false }) => {
+export const endMeetingForEveryone = async ({ roomCode, guestToken = null, hostAuthorized = false, user = null }) => {
   const io = ioRef;
   const room = normalizeRoomCode(roomCode || "");
   if (!io || !room) {
@@ -74,7 +78,9 @@ export const endMeetingForEveryone = async ({ roomCode, guestToken = null, hostA
     endedRooms.add(room);
     return { ok: false, status: 404, message: "Meeting not found." };
   }
-  if (!hostAuthorized && !verifyHostMeetingCredential(guestToken, meeting)) {
+  const credentialAuthorized = verifyHostMeetingCredential(guestToken, meeting, user);
+  const ownerSessionAuthorized = !String(guestToken || "").trim() && isMeetingOwner(meeting, user);
+  if (!hostAuthorized && !credentialAuthorized && !ownerSessionAuthorized) {
     return { ok: false, status: 403, message: "Only the host can end this meeting." };
   }
 
@@ -164,7 +170,7 @@ const leaveRoom = (io, socket, roomCode) => {
   }
 };
 
-const admitSocketToRoom = (io, socket, { roomCode, name, role, meeting, guestToken = null }) => {
+const admitSocketToRoom = (io, socket, { roomCode, name, role, meeting, guestToken = null, hostUserId = null }) => {
   if (endedRooms.has(roomCode)) {
     return { ok: false, message: "This meeting has ended." };
   }
@@ -173,6 +179,7 @@ const admitSocketToRoom = (io, socket, { roomCode, name, role, meeting, guestTok
     roomMeta[roomCode] = {
       hostSocketId: null,
       hostToken: null,
+      hostUserId: null,
       participants: new Map(),
       isGuestRoom: !!(meeting && meeting.isGuestRoom),
     };
@@ -185,6 +192,7 @@ const admitSocketToRoom = (io, socket, { roomCode, name, role, meeting, guestTok
   if (role === "host") {
     roomMeta[roomCode].hostSocketId = socket.id;
     roomMeta[roomCode].hostToken = guestToken;
+    roomMeta[roomCode].hostUserId = hostUserId;
   } else if (!roomMeta[roomCode].hostSocketId && !(meeting && meeting.isGuestRoom)) {
     // Legacy rooms: first joiner becomes host for moderation features only.
     roomMeta[roomCode].hostSocketId = socket.id;
@@ -242,6 +250,8 @@ export const connectToSocket = (server) => {
         const roomCode = normalizeRoomCode(payload.roomCode || "");
         const name = String(payload.name || "").trim().slice(0, 60) || "Guest";
         const guestToken = payload.guestToken ? String(payload.guestToken) : null;
+        const userToken = payload.userToken ? String(payload.userToken) : null;
+        const user = userToken ? await getUserBySessionToken(userToken) : null;
 
         if (!isValidRoomCode(roomCode)) {
           return ack && ack({ ok: false, message: "Invalid meeting code." });
@@ -277,7 +287,7 @@ export const connectToSocket = (server) => {
 
           let role = "guest";
           if (credential.role === "host") {
-            if (!safeCompareHex(hashGuestToken(guestToken), meeting.hostGuestTokenHash)) {
+            if (!verifyHostMeetingCredential(guestToken, meeting, user)) {
               return ack && ack({ ok: false, message: "Only the meeting creator can join as host." });
             }
             role = "host";
@@ -291,7 +301,14 @@ export const connectToSocket = (server) => {
             return ack && ack({ ok: false, waiting: true, message: "Waiting for host approval." });
           }
 
-          return ack && ack(admitSocketToRoom(io, socket, { roomCode, name, role, meeting, guestToken }));
+          return ack && ack(admitSocketToRoom(io, socket, {
+            roomCode,
+            name,
+            role,
+            meeting,
+            guestToken,
+            hostUserId: role === "host" ? (credential.userId || (user ? user._id.toString() : null)) : null,
+          }));
         }
 
         // Registered-user room: preserve open-join behavior for existing rooms.

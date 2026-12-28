@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import io from "socket.io-client";
 import {
@@ -23,6 +23,7 @@ import VideoTile from "../components/meeting/VideoTile";
 import { useAudioActivity } from "../components/meeting/useAudioActivity";
 import { streamHasEnabledAudio } from "../components/meeting/meetingUtils";
 import server from '../environment';
+import { AuthContext } from "../contexts/AuthContext";
 
 const server_url = server;
 
@@ -62,7 +63,10 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
   var socketRef = useRef();
   let socketIdRef = useRef();
 
-  const isAuthenticated = () => !!localStorage.getItem("token");
+  const { userData } = useContext(AuthContext);
+  const authProfileName = userData?.name || "";
+  const authToken = () => localStorage.getItem("token") || "";
+  const isAuthenticated = () => !!authToken();
   const navigateAfterMeeting = (notice) => {
     navigate(isAuthenticated() ? "/home" : "/", {
       replace: true,
@@ -121,7 +125,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
 
   let [askForUsername, setAskForUsername] = useState(true);
 
-  let [username, setUsername] = useState(guestSession?.displayName || "");
+  let [username, setUsername] = useState(authProfileName || guestSession?.displayName || "");
 
   let [videos, setVideos] = useState([]);
 
@@ -634,6 +638,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
             roomCode,
             name: session.displayName || "Guest",
             guestToken: session.guestToken,
+            userToken: authToken(),
           },
           (res) => {
             if (res && res.ok) {
@@ -1076,7 +1081,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
   const confirmGuestIdentity = async () => {
     setRoomJoinError("");
     setRoomNotice("");
-    const name = (username || "").trim();
+    const name = (authProfileName || username || "").trim();
     if (name.length < 2) {
       setRoomJoinError("Please enter your display name (at least 2 characters).");
       return;
@@ -1085,7 +1090,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     try {
       let session = guestSession;
       if (!session || session.meetingCode !== roomCode || !isGuestSessionValid(session, roomCode)) {
-        const data = await joinMeetingAsGuest(roomCode, name, lobbyPasscode.trim());
+        const data = await joinMeetingAsGuest(roomCode, name, lobbyPasscode.trim(), authToken());
         session = {
           meetingCode: data.meetingCode,
           guestToken: data.guestToken,
@@ -1199,7 +1204,9 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
             </h2>
 
             <p style={{ color: "#475569", marginBottom: "18px", fontSize: "0.95rem" }}>
-              Before joining, check your camera and microphone and enter your name
+              {authProfileName
+                ? "Before joining, check your camera and microphone."
+                : "Before joining, check your camera and microphone and enter your name"}
             </p>
 
             <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "8px", marginBottom: "18px", flexWrap: "wrap" }}>
@@ -1217,25 +1224,32 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
             ) : null}
             {roomJoinError ? <p style={{ color: "#B91C1C", fontSize: "0.9rem", marginBottom: "14px" }} role="alert">{roomJoinError}</p> : null}
 
-            <TextField
-              label="Display name"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              variant="outlined"
-              fullWidth
-              inputProps={{ maxLength: 60 }}
-              sx={{
-                mb: 2,
-                background: "#F8FAFC",
-                borderRadius: "8px",
-                "& .MuiOutlinedInput-root.Mui-focused fieldset": {
-                  borderColor: "#2563EB",
-                },
-                "& .MuiInputLabel-root.Mui-focused": {
-                  color: "#2563EB",
-                },
-              }}
-            />
+            {authProfileName ? (
+              <div style={{ fontSize: "0.92rem", color: "#334155", marginBottom: "18px" }}>
+                {guestSession?.role === "host" ? "Hosting as " : "Joining as "}
+                <strong>{authProfileName}</strong>
+              </div>
+            ) : (
+              <TextField
+                label="Display name"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                variant="outlined"
+                fullWidth
+                inputProps={{ maxLength: 60 }}
+                sx={{
+                  mb: 2,
+                  background: "#F8FAFC",
+                  borderRadius: "8px",
+                  "& .MuiOutlinedInput-root.Mui-focused fieldset": {
+                    borderColor: "#2563EB",
+                  },
+                  "& .MuiInputLabel-root.Mui-focused": {
+                    color: "#2563EB",
+                  },
+                }}
+              />
+            )}
 
             {roomInfo.requiresPasscode && (!guestSession || !isGuestSessionValid(guestSession, roomCode)) ? (
               <TextField

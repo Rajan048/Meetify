@@ -715,6 +715,25 @@
   padding: 10px 12px;
   border-radius: 10px;
 }
+.auth-join-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.auth-join-cancel {
+  align-self: center;
+  border: 0;
+  background: transparent;
+  color: #64748B;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 10px;
+}
+.auth-join-cancel:hover:not(:disabled) { color: #2563EB; }
+.auth-join-cancel:disabled { opacity: 0.6; cursor: wait; }
 .hero-account-link {
   color: #2563EB;
   font-weight: 600;

@@ -22,6 +22,7 @@ import {
 import { storeGuestRoomSession } from "../../utils/useGuestQuickStart";
 import { AuthContext } from "../../contexts/AuthContext";
 import MeetingNotice from "../../components/MeetingNotice";
+import AuthenticatedMeetingSection from "../../components/public/AuthenticatedMeetingSection";
 
 const features = [
   { icon: <VideocamOutlinedIcon />, title: "Browser video meetings", desc: "Join video calls directly in your browser—no downloads or plugins required." },
@@ -40,10 +41,12 @@ const steps = [
 
 export default function HomePage() {
   const navigate = useNavigate();
-  const { isAuthenticated } = useContext(AuthContext);
-  // AuthContext resolves synchronously from localStorage on the first render,
-  // so show registration UI only when definitively logged out (no flash).
-  const showRegistration = isAuthenticated === false;
+  const { isAuthenticated, authReady, userData, addToUserHistory } = useContext(AuthContext);
+  // Wait for authReady so neither guest nor authenticated meeting UI flashes
+  // before the user's session and profile are resolved.
+  const showRegistration = authReady && isAuthenticated === false;
+  const showAuthenticated = authReady && isAuthenticated === true;
+  const sessionToken = showAuthenticated ? localStorage.getItem("token") : "";
   const [startName, setStartName] = useState("");
   const [startPasscode, setStartPasscode] = useState("");
   const [waitingRoomEnabled, setWaitingRoomEnabled] = useState(false);
@@ -148,7 +151,9 @@ export default function HomePage() {
               Meetify brings crisp video, real-time chat, and easy screen sharing into one clean workspace.
               {showRegistration
                 ? " Start an instant meeting as a guest, join with a code, or create an account for a personalized experience."
-                : " Start an instant meeting, join with a code, or open your dashboard to revisit recent rooms."}
+                : showAuthenticated
+                  ? " Generate a meeting as the host, or join with a code or invitation link."
+                  : ""}
             </p>
 
             <div className="hero-trust">
@@ -170,8 +175,15 @@ export default function HomePage() {
           </div>
         </div>
 
+        {showAuthenticated ? (
+          <AuthenticatedMeetingSection
+            profileName={userData?.name || ""}
+            token={sessionToken}
+            addToUserHistory={addToUserHistory}
+          />
+        ) : showRegistration ? (
         <div
-          className={"hero-quickstart" + (showRegistration ? "" : " quickstart-two-up")}
+          className="hero-quickstart"
           id="quick-start"
           aria-label="Quick start options"
         >
@@ -327,6 +339,7 @@ export default function HomePage() {
             </div>
           ) : null}
         </div>
+        ) : null}
       </section>
 
       <div className="trust-strip">
@@ -413,14 +426,14 @@ export default function HomePage() {
           <p>
             {showRegistration
               ? "Start an instant meeting now, or create a free account for a personalized Meetify dashboard."
-              : "Start an instant meeting now, or open your dashboard to revisit recent meetings."}
+              : "Generate a meeting now, or open your dashboard to revisit recent meetings."}
           </p>
           <div className="cta-band-actions">
             {showRegistration ? (
               <PrimaryButton to="/auth">Create Free Account</PrimaryButton>
-            ) : (
+            ) : showAuthenticated ? (
               <PrimaryButton to="/home">Go to Dashboard</PrimaryButton>
-            )}
+            ) : null}
             <SecondaryButton to="/contact" className="on-dark">Talk to Us</SecondaryButton>
           </div>
         </div>

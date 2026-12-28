@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { Meeting } from "../models/meeting.models.js";
+import { User } from "../models/user.model.js";
 
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const ALLOWED_CHARS = /^[A-Za-z0-9_-]{3,64}$/;
@@ -30,7 +31,13 @@ export const safeCompareHex = (a, b) => {
 
 // Temporary, room-scoped credential. Never stored on the User collection and
 // cannot be used to access registered-user accounts or dashboards.
-export const issueGuestCredential = ({ roomCode, role, displayName, expiresAt }) => {
+export const getUserBySessionToken = async (token) => {
+  const clean = String(token || "").trim();
+  if (!clean) return null;
+  return User.findOne({ token: clean });
+};
+
+export const issueGuestCredential = ({ roomCode, role, displayName, expiresAt, userId = null }) => {
   const payload = {
     roomCode,
     role,
@@ -38,6 +45,7 @@ export const issueGuestCredential = ({ roomCode, role, displayName, expiresAt })
     exp: new Date(expiresAt).getTime(),
     jti: crypto.randomBytes(8).toString("hex"),
   };
+  if (userId) payload.userId = String(userId);
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const sig = crypto
     .createHmac("sha256", CREDENTIAL_SECRET)
@@ -88,7 +96,12 @@ export const getMeetingUnavailableReason = (meeting) => {
   return null;
 };
 
-export const createGuestMeeting = async ({ hostName, passcode = "", waitingRoomEnabled = false }) => {
+export const createGuestMeeting = async ({
+  hostName,
+  passcode = "",
+  waitingRoomEnabled = false,
+  hostUserId = null,
+}) => {
   let meetingCode = generateRoomCode();
   for (let i = 0; i < 5; i++) {
     // eslint-disable-next-line no-await-in-loop
@@ -104,10 +117,12 @@ export const createGuestMeeting = async ({ hostName, passcode = "", waitingRoomE
     role: "host",
     displayName: hostName,
     expiresAt,
+    userId: hostUserId,
   });
   const meeting = await Meeting.create({
     meetingCode,
     isGuestRoom: true,
+    hostUserId: hostUserId || null,
     hostGuestName: hostName,
     hostGuestTokenHash: hashGuestToken(guestToken),
     guestSessionCreatedAt: now,
@@ -123,7 +138,9 @@ export const createGuestMeeting = async ({ hostName, passcode = "", waitingRoomE
 export const getMeetingByCode = async (code) => {
   const meetingCode = normalizeRoomCode(code);
   if (!isValidRoomCode(meetingCode)) return null;
-  return Meeting.findOne({ meetingCode });
+  // History records can share a meetingCode with the live guest room; always
+  // prefer the authoritative guest room document (with passcode/host hashes).
+  return Meeting.findOne({ meetingCode }).sort({ isGuestRoom: -1 });
 };
 
 export const sanitizeName = (name = "") =>
@@ -142,15 +159,25 @@ export const isValidPasscode = (passcode = "") => {
   return p.length === 0 || (p.length >= 4 && p.length <= 32);
 };
 
+export const isMeetingOwner = (meeting, user) =>
+  !!(meeting && user && meeting.hostUserId && user._id.toString() === meeting.hostUserId);
+
 // Verifies that a room-scoped credential belongs to this meeting's actual host.
-export const verifyHostMeetingCredential = (token, meeting) => {
+// Authenticated hosts can also re-enter from another browser using their account.
+export const verifyHostMeetingCredential = (token, meeting, user = null) => {
   if (!meeting || !meeting.isGuestRoom || !token) return false;
   const credential = verifyGuestCredential(token, {
     roomCode: meeting.meetingCode,
     role: "host",
     expiresAt: meeting.expiresAt || undefined,
   });
-  return !!credential && safeCompareHex(hashGuestToken(token), meeting.hostGuestTokenHash);
+  if (!credential) return false;
+  if (safeCompareHex(hashGuestToken(token), meeting.hostGuestTokenHash)) return true;
+  return !!(
+    isMeetingOwner(meeting, user)
+    && credential.userId === meeting.hostUserId
+    && credential.role === "host"
+  );
 };
 
 export const isGuestRemoved = (meeting, name) => {

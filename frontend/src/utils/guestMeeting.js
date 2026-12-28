@@ -7,11 +7,12 @@ const api = axios.create({
 });
 
 export const createInstantMeeting = async (name, options = {}) => {
-  const { passcode = "", waitingRoomEnabled = false } = options;
+  const { passcode = "", waitingRoomEnabled = false, token = "" } = options;
   const res = await api.post("/meetings/guest", {
     name,
     passcode,
     waitingRoomEnabled,
+    token,
   });
   return res.data;
 };
@@ -21,10 +22,11 @@ export const getMeetingInfo = async (code) => {
   return res.data;
 };
 
-export const joinMeetingAsGuest = async (code, name, passcode = "") => {
+export const joinMeetingAsGuest = async (code, name, passcode = "", token = "") => {
   const res = await api.post(`/meetings/${encodeURIComponent(code)}/join`, {
     name,
     passcode,
+    token,
   });
   return res.data;
 };
