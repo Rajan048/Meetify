@@ -188,6 +188,7 @@ export default function Authentication() {
   const [username, setUsername] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [name, setName] = React.useState("");
+  const [email, setEmail] = React.useState("");
   const [error, setError] = React.useState("");
   const [message, setMessage] = React.useState("");
 
@@ -221,12 +222,13 @@ export default function Authentication() {
       if (formState === 0) {
         await handleLogin(username, password, location.state?.from || "/");
       } else {
-        const result = await handleRegister(name, username, password);
+        const result = await handleRegister(name, username, password, email);
         setMessage(result);
         setOpen(true);
         setUsername("");
         setPassword("");
         setName("");
+        setEmail("");
         setError("");
         setFormState(0);
       }
@@ -360,14 +362,25 @@ export default function Authentication() {
 
             <Box component="form" onKeyDown={handleFormKeyDown} sx={{ width: "100%" }}>
               {formState === 1 && (
-                <TextField
-                  fullWidth
-                  label="Full name"
-                  margin="normal"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  autoComplete="name"
-                />
+                <>
+                  <TextField
+                    fullWidth
+                    label="Full name"
+                    margin="normal"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    autoComplete="name"
+                  />
+                  <TextField
+                    fullWidth
+                    label="Email address (optional)"
+                    type="email"
+                    margin="normal"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                  />
+                </>
               )}
 
               <TextField

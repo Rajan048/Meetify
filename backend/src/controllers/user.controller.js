@@ -43,7 +43,7 @@ const login = async (req, res) => {
 };
 
 const register = async (req, res) => {
-    const { name, username, password } = req.body;
+    const { name, username, password, email } = req.body;
 
     try {
         const existingUser = await User.findOne({ username });
@@ -58,6 +58,7 @@ const register = async (req, res) => {
         const newUser = new User({
             name: name,
             username: username,
+            email: typeof email === "string" ? email.trim().toLowerCase() : "",
             password: hashedPassword,
         });
 
@@ -214,6 +215,7 @@ const getCurrentUser = async (req, res) => {
             id: user._id.toString(),
             name: user.name,
             username: user.username,
+            email: typeof user.email === "string" ? user.email : "",
         });
     } catch (e) {
         return res.status(httpStatus.INTERNAL_SERVER_ERROR).json({ message: `Something went wrong ${e}` });

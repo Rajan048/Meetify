@@ -1,23 +1,36 @@
 import React, { useState } from "react";
+import axios from "axios";
+import server from "../../environment";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 
 export default function ContactPage() {
-  const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
-  const [status, setStatus] = useState("");
+  const [form, setForm] = useState({ name: "", email: "", subject: "", category: "", message: "", contact_check: "" });
+  const [status, setStatus] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const onChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
+  const onChange = (e) => {
+    setForm((current) => ({ ...current, [e.target.name]: e.target.value }));
+    setStatus(null);
+  };
 
-  const onSubmit = (e) => {
+  const onSubmit = async (e) => {
     e.preventDefault();
-    const subject = encodeURIComponent(form.subject || "Meetify inquiry");
-    const body = encodeURIComponent(
-      `Name: ${form.name}\nEmail: ${form.email}\n\n${form.message}`
-    );
-    // Opens the user's mail client with the message prefilled. No backend required.
-    window.location.href = `mailto:hello@meetify.app?subject=${subject}&body=${body}`;
-    setStatus("Your email client should open with the message ready to send. If it doesn't, you can email us directly at hello@meetify.app.");
+    setStatus(null);
+    setSubmitting(true);
+    try {
+      const response = await axios.post(`${server}/api/v1/contact`, form);
+      setStatus({ type: "success", message: response.data?.message || "Thanks—your message has been sent." });
+      setForm({ name: "", email: "", subject: "", category: "", message: "", contact_check: "" });
+    } catch (error) {
+      setStatus({
+        type: "error",
+        message: error?.response?.data?.message || "We couldn't send your message right now. Please try again shortly.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -45,7 +58,7 @@ export default function ContactPage() {
                 <div className="contact-detail-icon"><MailOutlineIcon /></div>
                 <div>
                   <h3>Email us</h3>
-                  <p><a href="mailto:hello@meetify.app">hello@meetify.app</a></p>
+                  <p>Send a message through the contact form and we’ll reply to your email address.</p>
                 </div>
               </div>
 
@@ -70,9 +83,25 @@ export default function ContactPage() {
               <h2>Send a message</h2>
               <p>Fill out the form below and we'll follow up as soon as we can.</p>
 
-              {status ? <div className="form-status" role="status">{status}</div> : null}
+              {status ? (
+                <div className={`form-status ${status.type}`} role={status.type === "error" ? "alert" : "status"}>
+                  {status.message}
+                </div>
+              ) : null}
 
               <form className="contact-form" onSubmit={onSubmit}>
+                <div className="contact-form-trap" aria-hidden="true">
+                  <input
+                    id="contact-check-field"
+                    name="contact_check"
+                    type="text"
+                    aria-label="Leave this field empty"
+                    tabIndex={-1}
+                    autoComplete="new-password"
+                    value={form.contact_check}
+                    onChange={onChange}
+                  />
+                </div>
                 <div className="form-row">
                   <div className="form-field">
                     <label htmlFor="name">Full name</label>
@@ -84,6 +113,18 @@ export default function ContactPage() {
                   </div>
                 </div>
                 <div className="form-field">
+                  <label htmlFor="category">Category</label>
+                  <select id="category" name="category" value={form.category} onChange={onChange} required>
+                    <option value="" disabled>Select a category</option>
+                    <option value="General question">General question</option>
+                    <option value="Technical support">Technical support</option>
+                    <option value="Billing">Billing</option>
+                    <option value="Feedback">Feedback</option>
+                    <option value="Partnership">Partnership</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div className="form-field">
                   <label htmlFor="subject">Subject</label>
                   <input id="subject" name="subject" type="text" placeholder="How can we help?" value={form.subject} onChange={onChange} required />
                 </div>
@@ -92,7 +133,9 @@ export default function ContactPage() {
                   <textarea id="message" name="message" placeholder="Tell us a bit more..." value={form.message} onChange={onChange} required />
                 </div>
                 <div>
-                  <button type="submit" className="btn-primary">Send Message</button>
+                  <button type="submit" className="btn-primary" disabled={submitting}>
+                    {submitting ? "Sending…" : "Send Message"}
+                  </button>
                 </div>
               </form>
             </div>

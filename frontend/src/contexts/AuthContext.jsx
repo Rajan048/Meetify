@@ -50,6 +50,7 @@ export const AuthProvider = ({ children }) => {
                 id: response.data?.id || "",
                 name: response.data?.name || "",
                 username: response.data?.username || "",
+                email: response.data?.email || "",
             };
             setUserData(profile);
             localStorage.setItem("meetify_user", JSON.stringify(profile));
@@ -86,12 +87,13 @@ export const AuthProvider = ({ children }) => {
         };
     }, [loadProfile]);
 
-    const handleRegister = useCallback(async (name, username, password) => {
+    const handleRegister = useCallback(async (name, username, password, email = "") => {
         try {
             let request = await client.post("/register", {
                 name: name,
                 username: username,
-                password: password
+                password: password,
+                email: email.trim(),
             })
 
 

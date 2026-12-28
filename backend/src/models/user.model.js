@@ -10,6 +10,12 @@ const userSchema = new Schema({
         required: true,
         unique: true,
     },
+    email: {
+        type: String,
+        trim: true,
+        lowercase: true,
+        default: "",
+    },
     password: {
         type: String,
         required: true,
