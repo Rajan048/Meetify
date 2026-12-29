@@ -37,6 +37,10 @@ const peerConfigConnections = {
   rtcpMuxPolicy: "require",
 };
 
+const MAX_ICE_RESTART_ATTEMPTS = 2;
+const ICE_CONNECT_TIMEOUT_MS = 20000;
+const ICE_DISCONNECT_GRACE_MS = 5000;
+
 export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
   const connectionsRef = useRef({});
   const connections = connectionsRef.current;
@@ -64,6 +68,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
   const [duration, setDuration] = useState(0);
   const [connectionStatus, setConnectionStatus] = useState("connecting");
   const [mediaStatus, setMediaStatus] = useState("idle");
+  const [mediaIssue, setMediaIssue] = useState(null);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const peerStatsLoggedRef = useRef(new Set());
   const endingMeetingRef = useRef(false);
@@ -167,6 +172,10 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     for (const key of mediaSendersRef.current.keys()) {
       if (key.startsWith(`${peerId}:`)) mediaSendersRef.current.delete(key);
     }
+    refreshMediaStatus();
+    if (!Object.keys(connections).length) {
+      setMediaIssue((current) => current?.type === "permission" ? current : null);
+    }
   };
 
   const closeAllPeers = () => {
@@ -198,13 +207,13 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     playRemoteVideos();
   };
 
-  const refreshMediaStatus = () => {
+  const refreshMediaStatus = useCallback(() => {
     const states = Array.from(peerStateRef.current.values()).map((peer) => peer.mediaStatus || "connecting");
     if (!states.length) setMediaStatus("idle");
     else if (states.includes("failed")) setMediaStatus("failed");
     else if (states.includes("connected") && states.every((state) => state === "connected")) setMediaStatus("connected");
     else setMediaStatus("connecting");
-  };
+  }, []);
 
   // Remote video/audio indicators require BOTH a confirmed live peer connection
   // with received tracks AND the peer's current device control state. A socket
@@ -241,10 +250,131 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     }
   }, [syncRemoteVideoItem]);
 
+  const renegotiatePeer = useCallback(async (peerId, { iceRestart = false } = {}) => {
+    const pc = connectionsRef.current[peerId];
+    const state = peerStateRef.current.get(peerId);
+    if (!pc || connectionsRef.current[peerId] !== pc || pc.signalingState === "closed" || !socketRef.current || !state) return false;
+    if (state.makingOffer || pc.signalingState !== "stable") return false;
+    try {
+      state.makingOffer = true;
+      if (iceRestart) {
+        // restartIce() only takes effect when the next offer has iceRestart: true.
+        try { pc.restartIce(); } catch { /* ignore */ }
+        state.iceRestartInFlight = true;
+        state.connectingSince = Date.now();
+        state.disconnectedAt = null;
+        state.iceRestartAttempts += 1;
+      }
+      const offer = await pc.createOffer({ iceRestart });
+      if (connectionsRef.current[peerId] !== pc || pc.signalingState === "closed") return false;
+      await pc.setLocalDescription(offer);
+      socketRef.current.emit("signal", peerId, JSON.stringify({ sdp: pc.localDescription, iceRestart }));
+      return true;
+    } catch (err) {
+      state.iceRestartInFlight = false;
+      state.lastError = "signaling";
+      console.warn("WebRTC renegotiation failed", { iceRestart, error: err?.name || "error" });
+      setMediaIssue((current) => current?.type === "permission" ? current : {
+        type: "signaling",
+        retrying: false,
+        message: "Could not exchange WebRTC connection details with a participant. Check your connection or rejoin the meeting.",
+      });
+      return false;
+    } finally {
+      state.makingOffer = false;
+    }
+  }, [connectionsRef]);
+
+  const handlePeerFailure = useCallback((peerId, reason) => {
+    const state = peerStateRef.current.get(peerId);
+    const pc = connectionsRef.current[peerId];
+    if (!state || !pc || connectionsRef.current[peerId] !== pc || pc.signalingState === "closed") return;
+    state.mediaStatus = "failed";
+    state.lastError = "ice";
+    refreshMediaStatus();
+    syncRemoteVideoItem(peerId);
+
+    const attemptsLeft = state.iceRestartAttempts < MAX_ICE_RESTART_ATTEMPTS;
+    console.warn("WebRTC direct connection failed", {
+      reason,
+      connection: pc.connectionState,
+      ice: pc.iceConnectionState,
+      gathering: pc.iceGatheringState,
+      attempts: state.iceRestartAttempts,
+    });
+    setMediaIssue((current) => current?.type === "permission" ? current : {
+      type: "ice",
+      retrying: attemptsLeft,
+      message: attemptsLeft
+        ? `Direct peer-to-peer connection failed (${reason}). Retrying ICE restart (${state.iceRestartAttempts + 1}/${MAX_ICE_RESTART_ATTEMPTS})…`
+        : `Direct peer-to-peer connection failed (${reason}). No direct path is available; retries exhausted.`,
+    });
+
+    if (!attemptsLeft || state.iceRestartInFlight) return;
+    if (state.polite) {
+      // The impolite peer owns the ICE-restart offer so both sides never offer at once.
+      socketRef.current?.emit("signal", peerId, JSON.stringify({ renegotiate: true, iceRestart: true }));
+    } else {
+      renegotiatePeer(peerId, { iceRestart: true });
+    }
+  }, [renegotiatePeer, refreshMediaStatus, syncRemoteVideoItem, connectionsRef]);
+
   useEffect(() => {
-    const timer = window.setInterval(syncAllRemoteVideos, 600);
+    const checkPeerHealth = () => {
+      const now = Date.now();
+      for (const [peerId, state] of peerStateRef.current.entries()) {
+        const pc = connectionsRef.current[peerId];
+        if (!pc || connectionsRef.current[peerId] !== pc || pc.signalingState === "closed") continue;
+        if (state.mediaStatus === "connected") continue;
+
+        // Real connection recovery can settle without another state-change event
+        // after an ICE restart; verify both states before clearing a failure.
+        if (
+          (pc.connectionState === "connected" || pc.connectionState === "completed")
+          && (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed")
+        ) {
+          state.mediaStatus = "connected";
+          state.connectingSince = Date.now();
+          state.disconnectedAt = null;
+          state.iceRestartAttempts = 0;
+          state.iceRestartInFlight = false;
+          state.lastError = null;
+          refreshMediaStatus();
+          syncRemoteVideoItem(peerId);
+          setMediaIssue((current) => current?.type === "permission" ? current : null);
+          continue;
+        }
+
+        if (state.mediaStatus === "failed") {
+          // An ICE restart offer that never got an answer must be released for retry.
+          if (state.iceRestartInFlight && now - state.connectingSince >= ICE_CONNECT_TIMEOUT_MS) {
+            state.iceRestartInFlight = false;
+          } else {
+            continue;
+          }
+        } else if (
+          (pc.iceConnectionState === "disconnected" || pc.connectionState === "disconnected")
+          && state.disconnectedAt
+          && now - state.disconnectedAt >= ICE_DISCONNECT_GRACE_MS
+        ) {
+          handlePeerFailure(peerId, "disconnected");
+          continue;
+        } else if (now - state.connectingSince >= ICE_CONNECT_TIMEOUT_MS) {
+          console.warn("WebRTC ICE connect timeout", {
+            connection: pc.connectionState,
+            ice: pc.iceConnectionState,
+            gathering: pc.iceGatheringState,
+          });
+          handlePeerFailure(peerId, "timeout");
+          continue;
+        }
+        syncRemoteVideoItem(peerId);
+      }
+      syncAllRemoteVideos();
+    };
+    const timer = window.setInterval(checkPeerHealth, 600);
     return () => window.clearInterval(timer);
-  }, [syncAllRemoteVideos]);
+  }, [handlePeerFailure, refreshMediaStatus, syncAllRemoteVideos, syncRemoteVideoItem, connectionsRef]);
 
   // Diagnostic only: logs the selected candidate type (host/srflx/relay), never IPs.
   const logSelectedCandidatePair = async (peerId, pc) => {
@@ -274,38 +404,47 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
   const attachPeerDiagnostics = (peerId, pc) => {
     const update = (reason) => {
       const state = peerStateRef.current.get(peerId);
-      if (!state || pc.signalingState === "closed") return;
+      if (!state || connections[peerId] !== pc || pc.signalingState === "closed") return;
       const connection = pc.connectionState;
       const ice = pc.iceConnectionState;
       let status = "connecting";
-      if (connection === "connected" || connection === "completed" || ice === "connected" || ice === "completed") {
-        status = "connected";
-      } else if (connection === "failed" || ice === "failed") {
+      if (connection === "failed" || ice === "failed") {
         status = "failed";
+      } else if (connection === "disconnected" || ice === "disconnected") {
+        if (!state.disconnectedAt) state.disconnectedAt = Date.now();
+        status = Date.now() - state.disconnectedAt >= ICE_DISCONNECT_GRACE_MS ? "failed" : "connecting";
+      } else if (
+        (connection === "connected" || connection === "completed")
+        && (ice === "connected" || ice === "completed")
+      ) {
+        status = "connected";
       }
       state.mediaStatus = status;
       refreshMediaStatus();
       syncRemoteVideoItem(peerId);
 
       if (status === "connected") {
+        state.connectingSince = Date.now();
+        state.disconnectedAt = null;
+        state.iceRestartAttempts = 0;
+        state.iceRestartInFlight = false;
+        state.lastError = null;
+        setMediaIssue((current) => (current && current.type !== "permission" ? null : current));
         logSelectedCandidatePair(peerId, pc);
-      } else if (status === "failed" && !state.iceRestartAttempted) {
-        state.iceRestartAttempted = true;
-        console.warn("WebRTC media connection failed; restarting ICE", { reason });
-        try { pc.restartIce(); } catch { /* ignore */ }
-        if (state.polite) {
-          socketRef.current?.emit("signal", peerId, JSON.stringify({ renegotiate: true }));
-        } else {
-          renegotiatePeer(peerId);
-        }
+      } else if (status === "failed") {
+        handlePeerFailure(peerId, reason);
       }
     };
 
     pc.oniceconnectionstatechange = () => update("ice");
     pc.onconnectionstatechange = () => update("connection");
     pc.onicecandidateerror = (event) => {
-      // Log only the error code; never candidate IPs or credentials.
-      console.warn("WebRTC ICE candidate error", event?.errorCode);
+      // Log only the error code and states; never candidate IPs or credentials.
+      console.warn("WebRTC ICE candidate error", {
+        errorCode: event?.errorCode,
+        gathering: pc.iceGatheringState,
+        ice: pc.iceConnectionState,
+      });
     };
   };
 
@@ -315,25 +454,8 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
       try {
         await pc.addIceCandidate(new RTCIceCandidate(candidate));
       } catch (err) {
-        console.log("Pending ICE candidate failed:", err);
+        console.warn("Pending ICE candidate failed:", err?.name || "error");
       }
-    }
-  };
-
-  const renegotiatePeer = async (peerId) => {
-    const pc = connections[peerId];
-    const state = peerStateRef.current.get(peerId);
-    if (!pc || pc.signalingState === "closed" || !socketRef.current || !state) return;
-    if (state.makingOffer || pc.signalingState !== "stable") return;
-    try {
-      state.makingOffer = true;
-      const offer = await pc.createOffer({ iceRestart: false });
-      await pc.setLocalDescription(offer);
-      socketRef.current.emit("signal", peerId, JSON.stringify({ sdp: pc.localDescription }));
-    } catch (err) {
-      console.log("Re-negotiation failed:", err);
-    } finally {
-      state.makingOffer = false;
     }
   };
 
@@ -472,6 +594,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
   };
 
   const getPermissions = async () => {
+    let permissionDenied = false;
     try {
       let videoStream = null;
       let audioStream = null;
@@ -485,13 +608,15 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
         });
         videoStream = combined;
         audioStream = combined;
-      } catch {
+      } catch (combinedError) {
+        permissionDenied = combinedError?.name === "NotAllowedError";
         try {
           videoStream = await navigator.mediaDevices.getUserMedia({
             video: { width: { ideal: 1280 }, height: { ideal: 720 } },
             audio: false,
           });
-        } catch {
+        } catch (error) {
+          if (error?.name === "NotAllowedError") permissionDenied = true;
           videoStream = null;
         }
 
@@ -500,7 +625,8 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
             video: false,
             audio: true,
           });
-        } catch {
+        } catch (error) {
+          if (error?.name === "NotAllowedError") permissionDenied = true;
           audioStream = null;
         }
       }
@@ -524,6 +650,15 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
       setAudioAvailable(!!audioTrack);
       setAudioState(!!audioTrack);
       setScreenAvailable(typeof navigator.mediaDevices?.getDisplayMedia === "function");
+      if (permissionDenied || (!videoTrack && !audioTrack)) {
+        setMediaIssue({
+          type: "permission",
+          retrying: false,
+          message: permissionDenied
+            ? "Camera or microphone permission was blocked. Allow access in your browser settings and rejoin to restore audio and video."
+            : "No camera or microphone was available on this device. Check your device connections and browser permissions.",
+        });
+      }
 
       if (videoTrack) {
         videoTrack.enabled = false;
@@ -543,12 +678,19 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
         if (track !== videoTrack && track !== audioTrack) track.stop();
       });
     } catch (error) {
-      console.log("Media permission setup failed:", error);
+      console.warn("Media permission setup failed:", error?.name || "error");
       setVideoAvailable(false);
       setAudioAvailable(false);
       setVideoState(false);
       setAudioState(false);
       setScreenAvailable(typeof navigator.mediaDevices?.getDisplayMedia === "function");
+      setMediaIssue({
+        type: "permission",
+        retrying: false,
+        message: error?.name === "NotAllowedError"
+          ? "Camera or microphone permission was blocked. Allow access in your browser settings and rejoin to restore audio and video."
+          : "Could not access your camera or microphone. Check your device and browser permissions.",
+      });
     }
   };
 
@@ -674,7 +816,12 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     if (!pc || pc.signalingState === "closed" || !state) {
       // A signal can arrive before the peer's user-joined setup finishes.
       const queue = pendingSignalsRef.current.get(fromId) || [];
-      queue.push({ sdp: signal.sdp, ice: signal.ice, renegotiate: signal.renegotiate });
+      queue.push({
+        sdp: signal.sdp,
+        ice: signal.ice,
+        renegotiate: signal.renegotiate,
+        iceRestart: signal.iceRestart,
+      });
       pendingSignalsRef.current.set(fromId, queue);
       return;
     }
@@ -684,7 +831,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     }
 
     if (signal.renegotiate && !state.polite) {
-      renegotiatePeer(fromId);
+      renegotiatePeer(fromId, { iceRestart: !!signal.iceRestart });
       return;
     }
 
@@ -706,6 +853,14 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
         state.isSettingRemoteAnswerPending = description.type === "answer";
         await pc.setRemoteDescription(description);
         state.isSettingRemoteAnswerPending = false;
+
+        // A successful restart offer/answer means fresh ICE credentials are now
+        // in play; give them a fresh connect window before timing out again.
+        if (signal.iceRestart || state.iceRestartInFlight) {
+          state.iceRestartInFlight = false;
+          state.connectingSince = Date.now();
+          state.disconnectedAt = null;
+        }
         await flushPendingIceCandidates(pc);
 
         if (description.type === "offer") {
@@ -720,7 +875,14 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
         }
       } catch (error) {
         state.isSettingRemoteAnswerPending = false;
-        console.log("Remote SDP failed:", error);
+        state.lastError = "signaling";
+        state.connectingSince = Date.now();
+        console.warn("Remote SDP failed:", error?.name || "error");
+        setMediaIssue((current) => current?.type === "permission" ? current : {
+          type: "signaling",
+          retrying: false,
+          message: "Could not exchange WebRTC connection details with a participant. Check your connection or rejoin the meeting.",
+        });
       }
       return;
     }
@@ -730,7 +892,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
         try {
           await pc.addIceCandidate(new RTCIceCandidate(signal.ice));
         } catch (error) {
-          console.log("ICE candidate failed:", error);
+          console.warn("ICE candidate failed:", error?.name || "error");
         }
       } else {
         pc.pendingIceCandidates = pc.pendingIceCandidates || [];
@@ -773,6 +935,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
   };
 
   let connectToSocketServer = () => {
+    if (socketRef.current) return;
     socketRef.current = io(server_url, {
       transports: ["websocket", "polling"],
     });
@@ -943,7 +1106,11 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
           ignoreOffer: false,
           isSettingRemoteAnswerPending: false,
           mediaStatus: "connecting",
-          iceRestartAttempted: false,
+          iceRestartAttempts: 0,
+          iceRestartInFlight: false,
+          connectingSince: Date.now(),
+          disconnectedAt: null,
+          lastError: null,
         });
         connections[socketListId] = pc;
         pc.pendingIceCandidates = [];
@@ -1570,9 +1737,9 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
                   <button type="button" onClick={enableRemoteAudio}>Enable audio</button>
                 </div>
               ) : null}
-              {mediaStatus === "failed" ? (
-                <div className={styles.noticeBanner} role="status">
-                  Direct media connection failed. Your network may be blocking peer-to-peer connections; retrying automatically.
+              {mediaIssue ? (
+                <div className={styles.noticeBanner} role={mediaIssue.type === "permission" ? "alert" : "status"}>
+                  {mediaIssue.message}
                 </div>
               ) : null}
               {roomNotice || roomJoinError ? (
