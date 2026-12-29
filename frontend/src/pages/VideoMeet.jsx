@@ -70,6 +70,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
   const [mediaStatus, setMediaStatus] = useState("idle");
   const [mediaIssue, setMediaIssue] = useState(null);
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const playAttemptRef = useRef(0);
   const peerStatsLoggedRef = useRef(new Set());
   const endingMeetingRef = useRef(false);
   const exitHandledRef = useRef(false);
@@ -183,27 +184,51 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     setMediaStatus("idle");
   };
 
-  const playRemoteVideos = () => {
+  const playRemoteVideos = (allowRetry = true) => {
     const elements = Array.from(document.querySelectorAll("video[data-socket]"))
       .filter((element) => element.srcObject);
-    let allowed = true;
+    const generation = ++playAttemptRef.current;
+    if (!elements.length) {
+      setAudioBlocked(false);
+      return;
+    }
+    // Mobile browsers reject play() with NotAllowedError (autoplay policy) or
+    // AbortError (srcObject/metadata race). Never ignore either: leave the
+    // unlock prompt up until every remote element is actually playing.
+    let failed = false;
+    let pending = 0;
+    const settle = (ok) => {
+      if (generation !== playAttemptRef.current) return;
+      if (!ok) failed = true;
+      pending -= 1;
+      if (pending === 0) setAudioBlocked(failed);
+    };
     elements.forEach((element) => {
       try {
         const result = element.play();
-        if (result && typeof result.catch === "function") {
-          result.catch((error) => {
-            if (error?.name === "NotAllowedError") setAudioBlocked(true);
-          });
+        if (result && typeof result.then === "function") {
+          pending += 1;
+          result.then(() => settle(true), () => settle(false));
+        } else if (element.paused) {
+          failed = true;
         }
       } catch {
-        allowed = false;
+        failed = true;
       }
     });
-    if (allowed && elements.length) setAudioBlocked(false);
+    if (pending === 0) setAudioBlocked(failed);
+    else if (allowRetry) {
+      // One AbortError retry for srcObject/metadata races; if still paused,
+      // wait for the user's "Enable audio" tap instead of polling forever.
+      window.setTimeout(() => {
+        const paused = Array.from(document.querySelectorAll("video[data-socket]"))
+          .some((element) => element.srcObject && element.paused);
+        if (paused) playRemoteVideos(false);
+      }, 400);
+    }
   };
 
   const enableRemoteAudio = () => {
-    setAudioBlocked(false);
     playRemoteVideos();
   };
 
@@ -653,14 +678,20 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
       setAudioAvailable(!!audioTrack);
       setAudioState(!!audioTrack);
       setScreenAvailable(typeof navigator.mediaDevices?.getDisplayMedia === "function");
-      if (permissionDenied || (!videoTrack && !audioTrack)) {
+      // A combined mobile permission prompt can be denied before the first user
+      // gesture while the separate video/audio retries succeed. Only report a
+      // block when at least one track is actually missing.
+      const permissionBlocked = permissionDenied && (!videoTrack || !audioTrack);
+      if (permissionBlocked || (!videoTrack && !audioTrack)) {
         setMediaIssue({
           type: "permission",
           retrying: false,
-          message: permissionDenied
+          message: permissionBlocked
             ? "Camera or microphone permission was blocked. Allow access in your browser settings and rejoin to restore audio and video."
             : "No camera or microphone was available on this device. Check your device connections and browser permissions.",
         });
+      } else if (videoTrack && audioTrack) {
+        setMediaIssue((current) => current?.type === "permission" ? null : current);
       }
 
       if (videoTrack) {
@@ -1262,6 +1293,9 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
             localVideoref.current.play?.().catch(() => {});
           }
           if (!screen) await publishTrackToPeers("video", track);
+          if (existingAudio[0] && existingAudio[0].readyState === "live") {
+            setMediaIssue((current) => current?.type === "permission" ? null : current);
+          }
           socketRef.current?.emit("media-status", {
             videoEnabled: true,
             audioEnabled: !!(existingAudio[0] && existingAudio[0].enabled),
@@ -1611,6 +1645,9 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
                       setVideoAvailable(true);
                       setVideoState(true);
                       const existingAudio = window.localStream?.getAudioTracks() || [];
+                      if (existingAudio[0] && existingAudio[0].readyState === "live") {
+                        setMediaIssue((current) => current?.type === "permission" ? null : current);
+                      }
                       window.localStream = new MediaStream([track, ...existingAudio]);
                       if (localVideoref.current) {
                         localVideoref.current.srcObject = window.localStream;
@@ -1739,7 +1776,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
             <div className={styles.stageArea}>
               {audioBlocked ? (
                 <div className={styles.audioUnlockBar} role="alert">
-                  <span>Your browser paused remote audio. Tap to enable sound.</span>
+                  <span>Your browser paused remote audio or video. Tap to enable sound.</span>
                   <button type="button" onClick={enableRemoteAudio}>Enable audio</button>
                 </div>
               ) : null}
