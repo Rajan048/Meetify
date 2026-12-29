@@ -250,7 +250,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     }
   }, [syncRemoteVideoItem]);
 
-  const renegotiatePeer = useCallback(async (peerId, { iceRestart = false } = {}) => {
+  const renegotiatePeer = useCallback(async (peerId, { iceRestart = false, countAttempt = true } = {}) => {
     const pc = connectionsRef.current[peerId];
     const state = peerStateRef.current.get(peerId);
     if (!pc || connectionsRef.current[peerId] !== pc || pc.signalingState === "closed" || !socketRef.current || !state) return false;
@@ -263,7 +263,7 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
         state.iceRestartInFlight = true;
         state.connectingSince = Date.now();
         state.disconnectedAt = null;
-        state.iceRestartAttempts += 1;
+        if (countAttempt) state.iceRestartAttempts += 1;
       }
       const offer = await pc.createOffer({ iceRestart });
       if (connectionsRef.current[peerId] !== pc || pc.signalingState === "closed") return false;
@@ -294,19 +294,22 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     refreshMediaStatus();
     syncRemoteVideoItem(peerId);
 
-    const attemptsLeft = state.iceRestartAttempts < MAX_ICE_RESTART_ATTEMPTS;
+    // Capture the attempt count once so React's deferred state updater cannot
+    // read a later mutated value and show an impossible retry number.
+    const attempts = state.iceRestartAttempts;
+    const attemptsLeft = attempts < MAX_ICE_RESTART_ATTEMPTS;
     console.warn("WebRTC direct connection failed", {
       reason,
       connection: pc.connectionState,
       ice: pc.iceConnectionState,
       gathering: pc.iceGatheringState,
-      attempts: state.iceRestartAttempts,
+      attempts,
     });
     setMediaIssue((current) => current?.type === "permission" ? current : {
       type: "ice",
       retrying: attemptsLeft,
       message: attemptsLeft
-        ? `Direct peer-to-peer connection failed (${reason}). Retrying ICE restart (${state.iceRestartAttempts + 1}/${MAX_ICE_RESTART_ATTEMPTS})…`
+        ? `Direct peer-to-peer connection failed (${reason}). Retrying ICE restart (${attempts + 1}/${MAX_ICE_RESTART_ATTEMPTS})…`
         : `Direct peer-to-peer connection failed (${reason}). No direct path is available; retries exhausted.`,
     });
 
@@ -831,7 +834,10 @@ export default function VideoMeetComponent({ roomInfo: validatedRoomInfo }) {
     }
 
     if (signal.renegotiate && !state.polite) {
-      renegotiatePeer(fromId, { iceRestart: !!signal.iceRestart });
+      renegotiatePeer(fromId, {
+        iceRestart: !!signal.iceRestart,
+        countAttempt: !state.iceRestartInFlight,
+      });
       return;
     }
 
