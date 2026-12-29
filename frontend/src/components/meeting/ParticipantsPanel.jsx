@@ -31,7 +31,7 @@ export default function ParticipantsPanel({
   onClose,
   showOverlay = false,
 }) {
-  const videoFor = (socketId) => videos.find((v) => v.socketId === socketId)?.stream;
+  const mediaFor = (socketId) => videos.find((v) => v.socketId === socketId);
 
   return (
     <aside
@@ -52,9 +52,24 @@ export default function ParticipantsPanel({
         <ul className={styles.participantList}>
           {participants.map((p) => {
             const isSelf = p.socketId === selfSocketId;
-            const stream = isSelf ? window.localStream : videoFor(p.socketId);
-            const micOn = isSelf ? selfAudioOn : (p.audio !== undefined ? !!p.audio : streamHasEnabledAudio(stream));
-            const camOn = isSelf ? selfVideoOn : (p.video !== undefined ? !!p.video : streamHasEnabledVideo(stream));
+            const remote = isSelf ? null : mediaFor(p.socketId);
+            const stream = isSelf ? window.localStream : remote?.stream;
+            // Prefer confirmed received track state; fall back to signaling state only
+            // before media has arrived.
+            const micOn = isSelf
+              ? selfAudioOn
+              : remote?.audioEnabled !== undefined
+                ? !!remote.audioEnabled
+                : p.micEnabled !== undefined
+                  ? !!p.micEnabled
+                  : streamHasEnabledAudio(stream);
+            const camOn = isSelf
+              ? selfVideoOn
+              : remote?.videoEnabled !== undefined
+                ? !!remote.videoEnabled
+                : p.video !== undefined
+                  ? !!p.video
+                  : streamHasEnabledVideo(stream);
             return (
               <li className={styles.participantRow} key={p.socketId}>
                 <div className={styles.participantAvatarSmall} aria-hidden="true">

@@ -353,7 +353,11 @@ export const connectToSocket = (server) => {
     });
 
     socket.on("signal", (toId, message) => {
-      io.to(toId).emit("signal", socket.id, message);
+      // Only relay signaling between sockets admitted to the same meeting room.
+      const room = getRoomCodeFromSocket(socket);
+      const target = io.sockets.sockets.get(String(toId || ""));
+      if (!room || !target || getRoomCodeFromSocket(target) !== room) return;
+      target.emit("signal", socket.id, message);
     });
 
     socket.on("media-status", (payload = {}) => {

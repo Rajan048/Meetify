@@ -3,7 +3,7 @@ import BrandLink from "../public/BrandLink";
 import { formatDuration } from "./meetingUtils";
 import styles from "../../styles/videoComponent.module.css";
 
-export default function MeetingHeader({ roomCode, participantCount, duration, connectionStatus }) {
+export default function MeetingHeader({ roomCode, participantCount, duration, connectionStatus, mediaStatus }) {
   return (
     <header className={styles.meetingHeader}>
       <div className={styles.headerLeft}>
@@ -19,6 +19,19 @@ export default function MeetingHeader({ roomCode, participantCount, duration, co
           <span className={styles.connectionDot} aria-hidden="true" />
           {connectionStatus === "connected" ? "Connected" : "Connecting…"}
         </span>
+        {mediaStatus && mediaStatus !== "idle" ? (
+          <span
+            className={`${styles.connectionPill} ${styles[`connection_${mediaStatus}`] || ""}`}
+            title="Live peer-to-peer media status"
+          >
+            <span className={styles.connectionDot} aria-hidden="true" />
+            {mediaStatus === "connected"
+              ? "Media connected"
+              : mediaStatus === "failed"
+                ? "Media connection issue"
+                : "Connecting media…"}
+          </span>
+        ) : null}
         <span className={styles.headerMeta} title="Participants">
           <PeopleIconSmall />
           {participantCount}
