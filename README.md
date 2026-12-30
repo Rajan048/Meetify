@@ -125,4 +125,4 @@ The frontend extracts the code, and the backend validates that the meeting exist
 
 ## License
 
-License information is not currently specified.
+This project is licensed under the MIT License. See [LICENSE](LICENSE).
