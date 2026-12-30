@@ -1,61 +1,25 @@
 import React, { useContext, useState } from "react";
 import withAuth from "../utils/withAuth";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import "../App.css";
 import { IconButton, TextField, Button, Stack, Typography, Box } from "@mui/material";
 import RestoreIcon from "@mui/icons-material/Restore";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import VideoCallOutlinedIcon from "@mui/icons-material/VideoCallOutlined";
 import { AuthContext } from "../contexts/AuthContext";
-import { getMeetingInfo } from "../utils/guestMeeting";
-import { normalizeMeetingInput, useGuestQuickStart } from "../utils/useGuestQuickStart";
-import MeetingNotice from "../components/MeetingNotice";
 
 function HomeComponent() {
   const navigate = useNavigate();
   const [meetingCode, setMeetingCode] = useState("");
-  const [joinError, setJoinError] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const { addToUserHistory, clearAuthenticatedSession, deleteAccount } = useContext(AuthContext);
-  const { startQuickMeeting, busy: creatingMeeting, error: createError, setError: setCreateError } = useGuestQuickStart({
-    onNavigateToRoom: (meetingCode) => {
-      addToUserHistory(meetingCode).catch(() => {
-        // History is supplementary; never block meeting entry.
-      });
-    },
-  });
-
-  const handleCreateMeeting = async () => {
-    setCreateError("");
-    try {
-      await startQuickMeeting({ name: displayName });
-    } catch {
-      // Error message is set by useGuestQuickStart.
-    }
-  };
+  const { addToUserHistory } = useContext(AuthContext);
 
   const handleJoinVideoCall = async () => {
-    const code = normalizeMeetingInput(meetingCode);
-    if (!code) {
-      setJoinError("Enter a valid meeting code or invitation link.");
-      return;
-    }
+    if (!meetingCode.trim()) return;
 
-    setJoinError("");
     try {
-      await getMeetingInfo(code);
-      try {
-        await addToUserHistory(code);
-      } catch (err) {
-        console.error("History save failed", err);
-      }
-      navigate(`/${code}`);
+      await addToUserHistory(meetingCode.trim());
+      navigate(`/${meetingCode.trim()}`);
     } catch (err) {
-      setJoinError(
-        err?.response?.status === 410
-          ? "This meeting has ended or expired. Ask the host to start a new one."
-          : "We could not find an active meeting with that code. Check the code and try again."
-      );
+      console.error("History save failed", err);
     }
   };
 
@@ -69,40 +33,16 @@ function HomeComponent() {
   return (
     <div className="home-root">
       <header className="home-nav">
-        <Stack className="home-nav-brand-actions" direction="row" alignItems="center" spacing={{ xs: 0.5, sm: 1.5 }}>
-          <Link to="/home" aria-label="Meetify Dashboard" className="authenticated-brand-link">
-            <img src="/brand-light.svg" alt="Meetify" />
-          </Link>
-          <Button
-            onClick={() => navigate("/")}
-            variant="outlined"
-            size="small"
-            startIcon={<ArrowBackIcon fontSize="small" />}
-            title="Return to the public Meetify website"
-            aria-label="Back to Website"
-            sx={{
-              color: "common.white",
-              borderColor: "rgba(255,255,255,0.28)",
-              minHeight: 40,
-              px: { xs: 1, sm: 1.5 },
-              whiteSpace: "nowrap",
-              textTransform: "none",
-              fontWeight: 600,
-              fontSize: { xs: "0.76rem", sm: "0.84rem" },
-              "&:hover": {
-                borderColor: "#93C5FD",
-                bgcolor: "rgba(37,99,235,0.14)",
-              },
-            }}
-          >
-            Back to Website
-          </Button>
-        </Stack>
+        <img
+          src="/logo.svg"
+          alt="Meetify"
+          onClick={() => navigate("/")}
+        />
 
-        <Stack className="home-nav-account-actions" direction="row" alignItems="center" spacing={{ xs: 0.5, sm: 1 }}>
+        <Stack direction="row" alignItems="center" spacing={1}>
           <IconButton
             onClick={() => navigate("/history")}
-            sx={{ color: "common.white", minWidth: 44, minHeight: 44 }}
+            sx={{ color: "common.white" }}
             aria-label="Meeting history"
           >
             <RestoreIcon />
@@ -115,45 +55,18 @@ function HomeComponent() {
           </Typography>
 
           <Button
-            onClick={async () => {
-              const confirmed = window.confirm("Delete this account and permanently remove its meeting history?");
-              if (!confirmed) return;
-              try {
-                await deleteAccount();
-                navigate("/auth");
-              } catch (error) {
-                console.error("Account deletion failed", error);
-              }
-            }}
-            variant="text"
-            size="small"
-            sx={{
-              display: { xs: "none", md: "inline-flex" },
-              color: "rgba(255,255,255,0.72)",
-              minHeight: 40,
-              px: 1,
-              textTransform: "none",
-              "&:hover": { color: "#FFFFFF", bgcolor: "rgba(255,255,255,0.06)" },
-            }}
-          >
-            Delete account
-          </Button>
-          <Button
             onClick={() => {
-              clearAuthenticatedSession();
+              localStorage.removeItem("token");
               navigate("/auth");
             }}
             variant="outlined"
-            size="small"
             sx={{
-              ml: { xs: 0, sm: 1 },
-              minHeight: 40,
-              px: { xs: 1.5, sm: 2 },
+              ml: 1,
               color: "common.white",
-              borderColor: "rgba(255,255,255,0.35)",
+              borderColor: "primary.main",
               "&:hover": {
-                borderColor: "#FFFFFF",
-                bgcolor: "rgba(255,255,255,0.08)",
+                borderColor: "primary.light",
+                bgcolor: "rgba(255,152,57,0.08)",
               },
             }}
           >
@@ -161,8 +74,6 @@ function HomeComponent() {
           </Button>
         </Stack>
       </header>
-
-      <MeetingNotice />
 
       <div className="meetContainer">
         <div className="leftPanel">
@@ -173,86 +84,38 @@ function HomeComponent() {
             Start or join a room with a code. Your recent meetings stay in History.
           </Typography>
 
-          <div className="dashboard-create-section">
-            <Typography variant="h2" component="h2" className="dashboard-section-title">
-              Create a meeting
-            </Typography>
-            <Typography variant="body2" component="p" className="dashboard-section-desc">
-              Start a new room as host and share the link with your teammates.
-            </Typography>
-            <div className="joinRow">
-              <TextField
-                fullWidth
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                label="Your display name"
-                placeholder="Enter your name"
-                size="medium"
-                autoComplete="name"
-                inputProps={{ maxLength: 60 }}
-              />
-              <Button
-                variant="contained"
-                color="primary"
-                size="large"
-                onClick={handleCreateMeeting}
-                disabled={creatingMeeting || displayName.trim().length < 2}
-                startIcon={<VideoCallOutlinedIcon />}
-                sx={{ px: 3, minWidth: { xs: "100%", sm: "auto" } }}
-              >
-                {creatingMeeting ? "Creating meeting..." : "Create Meeting"}
-              </Button>
-            </div>
-            {createError ? (
-              <Typography variant="body2" role="alert" sx={{ mt: 1, color: "error.main" }}>
-                {createError}
-              </Typography>
-            ) : null}
+          <div className="joinRow">
+            <TextField
+              fullWidth
+              value={meetingCode}
+              onChange={(e) => setMeetingCode(e.target.value)}
+              onKeyDown={handleCodeKeyDown}
+              label="Meeting code"
+              placeholder="e.g. team-sync-42"
+              size="medium"
+              autoComplete="off"
+            />
+            <Button
+              variant="contained"
+              color="primary"
+              size="large"
+              onClick={handleJoinVideoCall}
+              startIcon={<VideoCallOutlinedIcon />}
+              sx={{ px: 3, minWidth: { xs: "100%", sm: "auto" } }}
+            >
+              Join
+            </Button>
           </div>
 
-          <div className="dashboard-join-section">
-            <Typography variant="h2" component="h2" className="dashboard-section-title">
-              Join a meeting
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="caption" color="text.secondary">
+              Tip: press Enter after typing a code to join faster.
             </Typography>
-            <div className="joinRow">
-              <TextField
-                fullWidth
-                value={meetingCode}
-                onChange={(e) => setMeetingCode(e.target.value)}
-                onKeyDown={handleCodeKeyDown}
-                label="Meeting code"
-                placeholder="e.g. team-sync-42"
-                size="medium"
-                autoComplete="off"
-              />
-              <Button
-                variant="contained"
-                color="primary"
-                size="large"
-                onClick={handleJoinVideoCall}
-                startIcon={<VideoCallOutlinedIcon />}
-                sx={{ px: 3, minWidth: { xs: "100%", sm: "auto" } }}
-              >
-                Join
-              </Button>
-            </div>
-          </div>
-
-          {joinError ? (
-            <Typography variant="body2" role="alert" sx={{ mt: 1, color: "error.main" }}>
-              {joinError}
-            </Typography>
-          ) : (
-            <Box sx={{ mt: 2 }}>
-              <Typography variant="caption" color="text.secondary">
-                Tip: press Enter after typing a code to join faster.
-              </Typography>
-            </Box>
-          )}
+          </Box>
         </div>
 
         <div className="rightPanel">
-          <img src="/preview-meeting.svg" alt="Video call illustration" />
+          <img src="/logo3.png" alt="Video call illustration" />
         </div>
       </div>
     </div>

@@ -1,96 +1,7 @@
-// import React, { useContext, useEffect, useState } from 'react'
-// import { AuthContext } from '../contexts/AuthContext'
-// import { useNavigate } from 'react-router-dom';
-// import Card from '@mui/material/Card';
-// import Box from '@mui/material/Box';
-// import CardActions from '@mui/material/CardActions';
-// import CardContent from '@mui/material/CardContent';
-// import Button from '@mui/material/Button';
-// import Typography from '@mui/material/Typography';
-// import HomeIcon from '@mui/icons-material/Home';
-
-// import { IconButton } from '@mui/material';
-// export default function History() {
-
-
-//     const { getHistoryOfUser } = useContext(AuthContext);
-
-//     const [meetings, setMeetings] = useState([])
-
-
-//     const routeTo = useNavigate();
-
-//     useEffect(() => {
-//         const fetchHistory = async () => {
-//             try {
-//                 const history = await getHistoryOfUser();
-//                 setMeetings(history);
-//             } catch {
-//                 // IMPLEMENT SNACKBAR
-//             }
-//         }
-
-//         fetchHistory();
-//     }, [])
-
-//     let formatDate = (dateString) => {
-
-//         const date = new Date(dateString);
-//         const day = date.getDate().toString().padStart(2, "0");
-//         const month = (date.getMonth() + 1).toString().padStart(2, "0")
-//         const year = date.getFullYear();
-
-//         return `${day}/${month}/${year}`
-
-//     }
-
-//     return (
-//         <div>
-
-//             <IconButton onClick={() => {
-//                 routeTo("/home")
-//             }}>
-//                 <HomeIcon />
-//             </IconButton >
-//             {
-//                 (meetings.length !== 0) ? meetings.map((e, i) => {
-//                     return (
-
-//                         <>
-
-
-//                             <Card key={i} variant="outlined">
-
-
-//                                 <CardContent>
-//                                     <Typography sx={{ fontSize: 14 }} color="text.secondary" gutterBottom>
-//                                         Code: {e.meetingCode}
-//                                     </Typography>
-
-//                                     <Typography sx={{ mb: 1.5 }} color="text.secondary">
-//                                         Date: {formatDate(e.date)}
-//                                     </Typography>
-
-//                                 </CardContent>
-
-
-//                             </Card>
-
-
-//                         </>
-//                     )
-//                 }) : <></>
-
-//             }
-
-//         </div>
-//     )
-// }
-
 
 import React, { useContext, useEffect, useState } from 'react';
 import { AuthContext } from '../contexts/AuthContext';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
     Card,
     CardContent,
@@ -137,9 +48,9 @@ export default function History() {
             sx={{
                 minHeight: "100vh",
                 background: "linear-gradient(180deg, #f0f4fa 0%, #e8eef6 100%)",
-                pt: "calc(84px + env(safe-area-inset-top, 0px))",
+                pt: "88px",
                 px: { xs: 2, sm: 4 },
-                pb: "calc(32px + env(safe-area-inset-bottom, 0px))",
+                pb: 5,
             }}
         >
 
@@ -154,39 +65,31 @@ export default function History() {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
-                    px: { xs: 2, sm: 3 },
+                    px: 3,
                     zIndex: 1000,
-                    background: '#0F172A',
+                    background: "linear-gradient(90deg, #1a2332 0%, #243447 50%, #1a2332 100%)",
                     borderBottom: "1px solid rgba(255,255,255,0.06)",
-                    boxShadow: '0 1px 0 rgba(255,255,255,0.06)',
+                    boxShadow: "0 12px 40px rgba(26, 35, 50, 0.08)",
                 }}
             >
                 <Box
-                    component={Link}
-                    to="/home"
-                    aria-label="Meetify dashboard"
-                    sx={{ display: "inline-flex", alignItems: "center" }}
-                >
-                    <Box
-                        component="img"
-                        src="/brand-light.svg"
-                        alt="Meetify"
-                        sx={{ height: { xs: 36, sm: 44 }, cursor: "pointer" }}
-                    />
-                </Box>
+                    component="img"
+                    src="/logo.png"
+                    alt="Meetify"
+                    sx={{ height: 44, cursor: "pointer" }}
+                    onClick={() => navigate("/home")}
+                />
 
-                <Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0.75, sm: 1.25 } }}>
-                    <IconButton
-                        sx={{ color: "common.white", minWidth: 44, minHeight: 44 }}
-                        onClick={() => navigate("/home")}
-                        aria-label="Back to home"
-                    >
-                        <HomeIcon />
-                    </IconButton>
-                </Box>
+                <IconButton
+                    sx={{ color: "common.white" }}
+                    onClick={() => navigate("/home")}
+                    aria-label="Back to home"
+                >
+                    <HomeIcon />
+                </IconButton>
             </Box>
 
-            <Typography variant="h4" component="h1" sx={{ mb: 1, fontWeight: 700, color: "text.primary", fontSize: { xs: "1.75rem", sm: "2.125rem" } }}>
+            <Typography variant="h4" component="h1" sx={{ mb: 1, fontWeight: 700, color: "text.primary" }}>
                 Recent meetings
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 4, maxWidth: 560 }}>
@@ -202,7 +105,7 @@ export default function History() {
             <Box
                 sx={{
                     display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
                     gap: 2.5,
                 }}
             >
